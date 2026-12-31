@@ -204,18 +204,21 @@ def _to(a, state, now):
 
 def watchable(a, now):
     """ASG-11: an assignment its session's turns can still move: working, or handed over or sent within RECENT (one
-    with no word back for a day is left as it is: nothing will confirm it now)."""
-    return a["state"] == WORKING or (a["state"] in WATCH and now - a["history"][-1][1] < RECENT)
+    with no word back for a day is left as it is: nothing will confirm it now). ASG-22a (#768): an unsure one is
+    watched as long as it is unsure: it waits for the user, and its prompt showing up late still settles it."""
+    return a["state"] in (WORKING, UNSURE) or (a["state"] in WATCH and now - a["history"][-1][1] < RECENT)
 
 
-def advance(st, live, now=None, blind=frozenset()):
+def advance(st, live, now=None, blind=frozenset(), closed=None):
     """ASG-8, ASG-11 (#697, #701): the assignments handed over move on by their session's turns (inside update_state;
     live: {sid: session}); True when one moved. Handed over or sent, it is working once the session's log has a prompt
     newer than the one it had when the task was handed (prompt0) and from the hand-over on, one no other assignment of
     the session took already (an app's session: once it works on after its Stop hook took it). Working, it is done
     once the session is not busy and its turn has a mark of its own (kept), or after QUIET of continuous quiet with
     none: a busy moment starts the quiet again, and waiting for an approval is not quiet; a session that went away
-    ends it, unless its agent's list is not known now (blind, AG-10): no answer is not a session gone."""
+    ends it, unless its agent's list is not known now (blind, AG-10): no answer is not a session gone. ASG-22a (#768):
+    handed over, sent or unsure in a session that closed, its prompt is looked for in the closed session's log
+    (closed(sid): its entry from the index): found, it went and its turn is over (done, with that turn's own mark)."""
     now, moved = now or time.time(), False
     lst = st.get("assignments", [])
     for a in lst:
@@ -228,21 +231,24 @@ def advance(st, live, now=None, blind=frozenset()):
             if a["state"] == WORKING:
                 _to(a, DONE, now)
                 moved = True
+                continue
+            e = closed and closed(a["sid"])
+            if e:  # ASG-22a (#768): the session closed: its log may still show the task went
+                taken = {x.get("prompt_at") for x in lst if x is not a and x["sid"] == a["sid"]}
+                p = prompt_of(a, e, taken, since)
+                if p:
+                    m = e.get("turn_mark") or {}
+                    arrived(st, a, p, now)
+                    a["mark"] = m["mark"] if m.get("mark") and _ts(m.get("since") or 0) >= p else None
+                    _to(a, DONE, now)
+                    moved = True
             continue
         e, status = s.get("entry") or {}, s.get("status")
         if a["state"] != WORKING:
             taken = {x.get("prompt_at") for x in lst if x is not a and x["sid"] == a["sid"]}
             p = prompt_of(a, e, taken, since)
             if p or (a["path"] == "app" and a["state"] == DELIVERED and status == "busy"):
-                a["prompt_at"] = p or now
-                if a["state"] == UNSURE:  # ASG-22: it arrived after all: off the card
-                    x = stranded_item(st, a)
-                    card = st.get("stranded", {}).get(a["sid"], [])
-                    if x in card:
-                        card.remove(x)
-                    if not card:
-                        st.get("stranded", {}).pop(a["sid"], None)
-                _to(a, WORKING, now)
+                arrived(st, a, p or now, now)
                 moved = True
         elif status == "busy":
             moved = a.pop("quiet_since", None) is not None or moved
@@ -260,6 +266,33 @@ def advance(st, live, now=None, blind=frozenset()):
                 _to(a, DONE, now)
                 moved = True
     return moved
+
+
+def arrived(st, a, p, now):
+    """ASG-22 (inside update_state): its prompt (at p) is in the session's log: it is working; an unsure one is taken
+    off the session's card (it arrived after all)."""
+    a["prompt_at"] = p
+    if a["state"] == UNSURE:
+        x = stranded_item(st, a)
+        card = st.get("stranded", {}).get(a["sid"], [])
+        if x in card:
+            card.remove(x)
+        if not card:
+            st.get("stranded", {}).pop(a["sid"], None)
+    _to(a, WORKING, now)
+
+
+def found(st, aid, e, now=None):
+    """ASG-22a (#768, inside update_state): before the user sends an unsure task again, its session's log (e: its
+    entry, live or closed) is read once more: the prompt there means it arrived: working, off the card; True."""
+    a = next((x for x in st.get("assignments", []) if x["id"] == aid), None)
+    if not a or a["state"] != UNSURE or not e:
+        return False
+    taken = {x.get("prompt_at") for x in st.get("assignments", []) if x is not a and x["sid"] == a["sid"]}
+    p = prompt_of(a, e, taken, a["history"][-1][1])
+    if p:
+        arrived(st, a, p, now or time.time())
+    return bool(p)
 
 
 def prompt_of(a, e, taken=(), since=None):

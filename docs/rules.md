@@ -2530,6 +2530,11 @@ ASG-22. **A task whose arrival cannot be proven is not sent again by itself** (#
         from the index. A move whose task was recovered before its send sends nothing. A command (a text starting with
         `/`) is no task: it goes without an outbox or an assignment.
 
+ASG-22a. **An unsure task is settled however late and wherever** (#768). It is watched as long as it is unsure (no
+        one-day limit: it waits for the user). A session that closed is read from the index: its prompt there means the
+        task went and its turn is over (done, with that turn's own mark), off the card. Send again reads the session's
+        log once more first: the prompt there means it arrived, nothing is sent ("the task arrived after all").
+
 ## Notifications
 
 NOTE-1. **What is news** (#672; decided in the page's Notifications module, ARCH-9, #736). A notification is due when a row comes into Your turn: a session, or a tab the board

@@ -304,6 +304,11 @@ def assignment_act(b):
     to = b.get("to") if act == "move" else a and a["sid"]
     if not n or act not in ("send", "drop", "move") or (act == "send" and n not in ("failed", "unsure")) or not to or (act == "move" and to == a["sid"]):
         raise i18n.UserError("strand_gone")
+    if act == "send" and n == "unsure":  # ASG-22a (#768): its log is read once more before it goes again
+        lv, e = base.find_live(a["sid"]), base.INDEX.entries.get(a["sid"])
+        entry = (lv or {}).get("entry") or (e.to_dict() if e else None)
+        if actions.update_state(lambda s: assignments.found(s, aid, entry)):
+            raise i18n.UserError("asg_arrived")
     token = uuid.uuid4().hex  # ASG-14: this claim's own (its lease, ASG-17, keeps it from being recovered meanwhile)
     return _act(act, aid, n, a["sid"], to, token)
 

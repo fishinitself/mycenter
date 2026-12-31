@@ -118,8 +118,12 @@ def watch_assignments(live):
     only when one moves (tried on a copy first)."""
     st, now = actions.load_state(), time.time()
     blind = agents.blind()  # AG-10 (#766): a session missing from a list that failed is not gone
-    if any(assignments.watchable(a, now) for a in st.get("assignments", [])) and assignments.advance(copy.deepcopy(st), live, now, blind):
-        actions.update_state(lambda s: assignments.advance(s, live, now, blind))
+
+    def closed(sid):  # ASG-22a (#768): a closed session's log, from the index
+        e = base.INDEX.entries.get(sid)
+        return e.to_dict() if e else None
+    if any(assignments.watchable(a, now) for a in st.get("assignments", [])) and assignments.advance(copy.deepcopy(st), live, now, blind, closed):
+        actions.update_state(lambda s: assignments.advance(s, live, now, blind, closed))
     if assignments.recover(copy.deepcopy(st), now):  # ASG-13: a claim or a typing the board stopped in the middle of
         actions.update_state(lambda s: assignments.recover(s, now))
         assignments.forget_typed(actions.load_state())  # ASG-18: only after the write

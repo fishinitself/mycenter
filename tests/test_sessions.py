@@ -6,6 +6,7 @@ from unittest import mock
 
 from home import TMP  # first: the test home, before mycenter reads it
 from mycenter.sessions import actions, core, terminals
+from mycenter.settings import i18n
 
 
 class Classify(unittest.TestCase):
@@ -1901,6 +1902,49 @@ class Assignments(unittest.TestCase):
             self.assertEqual([x["text"] for x in st.get("stranded", {}).get("z", [])], [] if arrived else ["Go on"])
             if not arrived:
                 self.assertEqual(self.asg.needs(st, a), "unsure")  # ASG-22: not proven lost: the user decides
+
+    def test_an_unsure_one_settles_however_late_and_wherever(self):
+        """ASG-22a (#768): an unsure task is watched as long as it is unsure: its prompt in a closed session's log (the
+        index) settles it (done, off the card), so does one that shows up a day later; Send again reads the log once more
+        and, the prompt there, sends nothing."""
+        from mycenter.board import asks, watch
+        for case in ("closed", "a day later", "send again"):
+            self.fresh()
+            e = core.Entry(id="z", cwd=TMP)
+            agent = mock.Mock(**{"in_app.return_value": False})
+            agent.name = "claude"
+            agent.launch.side_effect = SystemExit
+            with mock.patch.dict(asks.base.INDEX.entries, {"z": e}), mock.patch.object(asks.base, "agent_of", return_value=agent), \
+                    mock.patch.object(asks.base, "find_live", return_value=None), self.assertRaises(SystemExit):
+                asks.ask_route([{"sid": "z", "live": False}], "Go on", "z", row="row:z")
+            self.stopped()
+            t0 = self.later()
+            with mock.patch.object(self.asg.time, "time", return_value=t0):
+                watch.watch_assignments({"z": {"status": "idle", "entry": {}}})
+            a = actions.load_state()["assignments"][-1]
+            self.assertEqual(a["state"], "unsure", case)
+            log = {"prompts": [["2999-01-01T00:00:00Z", core.prompt_key("Go on")]]}
+            if case == "closed":  # the session closed; its log (the index) has the prompt, and a mark of that turn
+                done = core.Entry(id="z", cwd=TMP, **log)
+                with mock.patch.dict(watch.base.INDEX.entries, {"z": done}), mock.patch.object(self.asg.time, "time", return_value=t0 + 60), \
+                        mock.patch.object(core, "turn_mark", return_value={"mark": "✅", "words": "", "since": "2999-01-01T00:01:00Z"}):
+                    watch.watch_assignments({})
+                want = ("done", "✅")
+            elif case == "a day later":
+                with mock.patch.object(self.asg.time, "time", return_value=t0 + 2 * 86400):
+                    watch.watch_assignments({"z": {"status": "busy", "entry": log}})
+                want = ("working", None)
+            else:
+                agent.launch.reset_mock()
+                with mock.patch.object(asks.base, "find_live", return_value={"entry": log}), self.assertRaises(i18n.UserError) as x:
+                    asks.assignment_act({"act": "send", "id": a["id"]})
+                self.assertEqual(x.exception.code, "asg_arrived")
+                agent.launch.assert_not_called()
+                want = ("working", None)
+            st = actions.load_state()
+            a = next(x for x in st["assignments"] if x["id"] == a["id"])
+            self.assertEqual((a["state"], a.get("mark")), want, case)
+            self.assertEqual(st.get("stranded", {}).get("z", []), [], case + ": off the card")
 
     def later(self):
         return time.time() + self.asg.HOLD + self.asg.TTL + 1
