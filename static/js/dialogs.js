@@ -20,7 +20,6 @@ function handOver(s, to) {
   $("nPrompt").value = lines.filter(x => x !== null).join("\n"); $("nGo").dataset.key = ""; $("nGo").dataset.agent = to;
   newSum(); $("dNew").showModal();
 }
-$("nCwd").onfocus = () => { $("nDir").checked = true; };
 // S-19: before a session opens, what it will be: where (its own new place, or a folder), its name, what it starts with
 function firstLine(x, n = 90) { const l = (x || "").trim().split("\n")[0]; return l.length > n ? l.slice(0, n - 1) + "…" : l; }
 function newSum() {
@@ -28,7 +27,6 @@ function newSum() {
   const bits = [$("nGo").dataset.agent ? t("sumAgent", AGENT_NAMES[$("nGo").dataset.agent] || $("nGo").dataset.agent) : null, where, $("nName").value.trim() ? t("sumName", $("nName").value.trim()) : null, $("nPrompt").value.trim() ? t("sumStart", firstLine($("nPrompt").value)) : t("sumEmpty")];
   $("nSum").replaceChildren(...bits.filter(Boolean).map(b => el("div", {text: b})));
 }
-$("dNew").addEventListener("input", newSum); $("dNew").addEventListener("change", newSum);
 function jiraSum() {
   const w = document.querySelector('input[name="jWhere"]:checked'), lbl = w && w.closest(".where-opt");
   const where = !w ? "" : w.value === "other" ? ($("jCwd").value.trim() ? t("sumDir", homeShort($("jCwd").value.trim())) : t("sumNoDir"))
@@ -37,15 +35,12 @@ function jiraSum() {
   const bits = [where, t("sumTask", $("jGo").dataset.key || "") + (also.length ? " + " + also.join(", ") : ""), $("jExtra").value.trim() ? t("sumStart", firstLine($("jExtra").value)) : null];
   $("jSum").replaceChildren(...bits.filter(Boolean).map(b => el("div", {text: b})));
 }
-$("dJira").addEventListener("input", jiraSum); $("dJira").addEventListener("change", jiraSum);
-$("bNew").onclick = () => CFG && CFG.picker === false ? openBlank() : openPicker();
-$("bTeamsWrite").onclick = () => teamsWrite();  // TEAMS-13
 // AG-8 (#466): one control for a new session and its agent: "+ Claude session" with ▾, whose menu switches who takes
 // new work (the same setting as Settings → Agents and sessions); nothing beside it looks like a filter of the list. A
 // session already there keeps its own agent whatever this says. With one agent on: "+ session", no ▾
 async function setAgent(a) {
   if (a === CFG.agent) return;
-  try { await api("/api/agent", {agent: a}); CFG = await api("/api/config"); paintAgentSw(); toast(t("agentNow", t("agName_" + CFG.agent))); }
+  try { await api("/api/agent", {agent: a}); setCfg(await api("/api/config")); paintAgentSw(); toast(t("agentNow", t("agName_" + CFG.agent))); }
   catch (x) { toast(x.message); }
 }
 function paintAgentSw() {
@@ -57,8 +52,6 @@ function paintAgentSw() {
     ...on.map(a => [el("span", {class: "pm-i"}, el("span", {class: "pm-check"}, a === CFG.agent ? gi("ok") : ""), t("agName_" + a)), () => setAgent(a)])]); };
   if (typeof fitViewSw === "function") fitViewSw();
 }
-$("nGo").onclick = () => opApi("/api/new", {place: $("nPlace").checked, key: $("nGo").dataset.key || "", cwd: $("nCwd").value, name: $("nName").value, prompt: $("nPrompt").value, ...($("nGo").dataset.agent ? {agent: $("nGo").dataset.agent} : {})}, {kind: "new", title: $("nName").value || $("nCwd").value.split("/").filter(Boolean).pop()})
-  .then(() => { $("dNew").close(); toast(openingMsg()); }).catch(x => toast(x.message));
 
 // ---- task picker: groups from the config ("picker") -> go to the task's session or create one
 let TASKS = null;
@@ -206,34 +199,8 @@ async function openCreate(key, group) {
 }
 // what is known shows at once, and the trackers are read anew behind it: no button to refresh
 function openPicker() { $("jKey").value = ""; showList(true); $("dJira").showModal(); $("jKey").focus(); if (TASKS) { renderTasks(); loadTasks(true); } else loadTasks(false).then(() => loadTasks(true)); }
-$("dJira").addEventListener("mousedown", ev => { if (ev.target === $("dJira")) $("dJira").close(); });  // a click outside it closes it
-$("jBack").onclick = () => showList(true);
-$("jKey").oninput = filterTasks;
-$("dJira").addEventListener("click", closeMenus);
-$("jList").addEventListener("scroll", () => closeMenus());
-$("jKey").onkeydown = ev => {
-  if (ev.key !== "Enter") return;
-  const vis = [...document.querySelectorAll("#jList .pk-row")].filter(r => r.style.display !== "none");
-  const v = $("jKey").value.trim();
-  if (/^[A-Za-z][A-Za-z0-9]+-\d+$/.test(v) && !vis.some(r => r.dataset.hay.startsWith(v.toLowerCase() + " "))) openCreate(v);
-  else if (!v) document.querySelector("#jList .pk-blank").click();  // an empty filter: a blank session
-  else if (vis.length === 1) vis[0].click();
-};
-$("jGo").onclick = () => {
-  const mode = (document.querySelector('input[name="jWhere"]:checked') || {}).value || "other";
-  if (mode === "other" && !$("jCwd").value.trim()) { $("jCwd").focus(); toast(t("needDir")); return; }
-  const also = [...document.querySelectorAll(".j-also:checked")].map(x => x.value).concat((($("jAlsoMore") || {}).value || "").split(/[\s,]+/).filter(Boolean));
-  const key = $("jGo").dataset.key, body = {key, mode, cwd: $("jCwd").value, extra: $("jExtra").value, also,
-    model: $("jGo").dataset.model || null, effort: $("jGo").dataset.effort || null, src: $("jGo").dataset.src || null};  // SRC-12: the draft's source
-  // SPD-5 (#243): the dialog goes at once; the coming session's card shows the steps, and Retry if it fails
-  const go = () => opApi("/api/from_jira", body, {kind: "new", title: key, retry: go}).then(() => toast(openingMsg())).catch(x => { if (inApp()) toast(x.message); });
-  $("dJira").close(); go();
-};
 
 
-$("pGo").onclick = applyProps;
-$("pCompact").onclick = () => api("/api/props", {sid: PROPS.entry.id, compact: true}).then(() => { $("dProps").close(); toast(t("compactQueued")); setTimeout(refresh, 800); }).catch(x => toast(x.message));
-$("pPendingClear").onclick = () => api("/api/pending/clear", {sid: PROPS.entry.id}).then(() => { $("dProps").close(); refresh(); });
 let closing = null, closeNote = null;
 // S-17: the note for later: what the whole session did, written by the recaps' model as the dialog opens; recaps off:
 // Claude Code's own "where it stopped". What the user typed meanwhile is never replaced.
@@ -260,22 +227,11 @@ function openClose(s) {
   $("cGo").disabled = false;
   $("dClose").showModal();
 }
-// S-10: one close per click: the button is off until the answer comes (a double click sent /exit twice)
-// S-17: Close never waits for the note: one still being written is finished and kept by the board
-$("cGo").onclick = () => !$("cGo").disabled && ($("cGo").disabled = true) && ((function () { try { localStorage.setItem("mc.closeTab", $("cTab").checked ? "1" : "0"); } catch (_) {} })() ||
-  Promise.resolve(!!closeNote).then(later => opApi("/api/close", {sid: closing.entry.id, note: later ? "" : $("cNote").value, note_later: later, close_tab: $("cTab").checked}, {kind: "close", sid: closing.entry.id, title: sesName(closing)})
-  .then(r => { $("dClose").close(); clearInterval(openClose.tm); closing = closeNote = null;
-    toast(r.result === "ok" ? t("exitSent") : r.result === "ok-stopped-background" ? t("exitSentBg") : t("tabMissing"));
-    setTimeout(() => { refresh(); loadArchive(); }, 2500); }))
-  .catch(x => toast(x.message)).finally(() => { $("cGo").disabled = false; }));
 
-$("frontPtr").onclick = () => { const c = document.querySelector("#lSess > .card.front"); if (c) c.scrollIntoView({behavior: "smooth", block: "center"}); };
-$("clGo").onclick = cloneGo; $("clDir").onkeydown = ev => { if (ev.key === "Enter") cloneGo(); };
 
-let qT; $("q").oninput = () => { runSearch(); clearTimeout(qT); qT = setTimeout(loadArchive, 250); };
+let qT;  // the archive's search waits for the typing to pause
 const clearSearch = () => { $("q").value = ""; $("q").oninput(); };
 const searchDone = () => { Q_BACK = $("q").value.trim(); clearSearch(); };  // the search took the user somewhere (PANE-9)
-$("qClear").onclick = () => { clearSearch(); $("q").focus(); };
 // a search is a way to get somewhere: once a found item is acted on (go to or resume a session, create one, open
 // a link), the board shows everything again. Expanding a card, "+N", "⋯", ✕ and mail actions keep the search,
 // so several found items can be handled one after another
@@ -285,14 +241,6 @@ document.querySelector("main").addEventListener("click", ev => {
   const go = b && (b.matches("a, .pk-row, button.primary") || /^[→↻]/.test(b.textContent) || [t("create"), t("goTo")].includes(b.textContent));
   if (go) setTimeout(searchDone);  // after the click's own handler has run
 }, true);
-$("q").onkeydown = ev => {
-  if (ev.key === "Escape") { clearSearch(); $("q").blur(); }
-  if (ev.key === "Enter") {  // the first hit: a live session, else a task, else an exact key
-    const card = $("lSess").querySelector(".card[data-go]"), task = $("lTasksQ").querySelector(".pk-row");
-    const one = SEARCH.sess === 1 && card && LAST && LAST.live.find(x => x.entry.id === card.dataset.sid);
-    if (one) { goTo(one); setTimeout(searchDone); } else if (task) task.click();  // a card's click opens its menu: Enter goes there
-  }
-};
 document.addEventListener("keydown", ev => {  // "/" jumps to the search, as on GitHub; 1 2 switch the view, \\ the right column
   const free = !ev.target.closest("input,textarea,select,[contenteditable]") && !document.querySelector("dialog[open]") && !ev.metaKey && !ev.ctrlKey && !ev.altKey;
   if (free && ["1", "2"].includes(ev.key)) { ev.preventDefault(); pickView(["board", "map"][+ev.key - 1]); return; }  // PANE-7
@@ -301,21 +249,12 @@ document.addEventListener("keydown", ev => {  // "/" jumps to the search, as on 
     ev.preventDefault(); openFind();
   }
 });
-api("/api/config").then(c => { CFG = c; applyTheme(c.theme); openLabels(); paintAgentSw();
-  if (c.language && I18N[c.language] && c.language !== LANG) { LANG = c.language; applyStatic(); renderPrs(); } if (LAST) { NODES.clear(); refresh(); } renderArchive(); }).catch(() => {});
 
-applyStatic(); applySections();
 const setHdr = () => document.documentElement.style.setProperty("--hdr", document.querySelector("header").offsetHeight + "px");
 setHdr(); window.addEventListener("resize", setHdr); new ResizeObserver(setHdr).observe(document.querySelector("header"));
-// full screen: the board alone on the display; Esc or the same button leaves it
-$("bFull").onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(x => toast(x.message));
 document.addEventListener("fullscreenchange", () => { const on = !!document.fullscreenElement;
   $("bFull").replaceChildren(icon(on ? "min" : "max")); $("bFull").title = t(on ? "exitFullScreen" : "fullScreen"); });
 for (const b of document.querySelectorAll(".viewsw button")) b.onclick = () => b.parentElement.classList.contains("compact") ? viewMenu(b) : pickView(b.dataset.view);
-$("bCollapse").append(icon("collapse"));
-$("bCollapse").onclick = () => collapseAll();
-paintViewBtns();
-$("bSettings").onclick = () => openSettings().catch(x => toast(x.message));
 // power: close every session (busy ones once Claude finishes) and open them all again later, in their tab order
 function renderPower(po, nLive, pon) {
   const b = $("bPower");
@@ -374,10 +313,6 @@ function powerAsk(live) {
   d.addEventListener("close", () => d.remove());
   document.body.append(d); d.showModal(); return d;
 }
-$("bPower").onclick = () => {
-  if (LAST && LAST.power) return powerOn();
-  if (LAST && LAST.live.length) powerAsk(LAST.live);
-};
 // the theme comes from the config ("theme": null | "light" | "dark"); the browser keeps a copy so the next load
 // paints in it at once (see the script in <head>)
 function applyTheme(th) {  // no theme in the config: Aurora
@@ -403,21 +338,11 @@ function themePreview(th, doc) {  // a scaled copy of the board in the theme
   f.srcdoc = `<!doctype html><html${attrs}><head>${doc.head}</head><body class="${doc.cls}">${doc.body}</body></html>`;
   return el("div", {class: "tp-board", style: `width:${W}px;height:${Math.round(doc.h * k)}px`}, f);
 }
-$("sSave").onclick = saveSettings;
-$("bCheck").onclick = () => checkSources();  // RAD-19: every source is read now; the button spins until they are
-{ const q0 = new URLSearchParams(location.search).get("q"); if (q0) $("q").value = q0; }  // ?q=... opens the board with a search
-// ASG-21, ASG-22: every first load and the state's polling wait for the page's modules once
-Promise.all([mcModule("Assignments"), mcModule("Notifications"), mcModule("Radar")]).then(() => { loadArchive(); loadProjects(); loadPrs(); loadCal(); loadMail(); setTimeout(loadFeeds, 1500); paceLoop(); });
-if ($("q").value.trim()) setTimeout(runSearch, 1500);
-every(loadMail, 30000);
-every(loadCal, 120000);
-every(loadFeeds, 30000);
-every(loadPrs, 15000);
 // #chains: open the first chain graph (handy for screenshots)
 if (location.hash === "#chains" || location.hash === "#ungroup") setTimeout(() => document.querySelector('.chain button')?.click(), 2500);
 if (location.hash === "#props") setTimeout(() => LAST && LAST.live[0] && openProps(LAST.live[0]), 2500);
 if (location.hash.startsWith("#create=")) setTimeout(() => { openPicker(); openCreate(location.hash.slice(8)); }, 800);
-if (location.hash.startsWith("#settings")) setTimeout(() => openSettings().then(() => { const tb = location.hash.split("=")[1]; if (tb) { STAB = ["questions", "issues", "attention"].includes(tb) ? "lists" : tb; drawSettings(); } }), 800);
+if (location.hash.startsWith("#settings")) setTimeout(() => openSettings().then(() => { const tb = location.hash.split("=")[1]; if (tb) { setSettingsTab(["questions", "issues", "attention"].includes(tb) ? "lists" : tb); drawSettings(); } }), 800);
 if (location.hash === "#tasks") setTimeout(() => openPicker(), 500);
 if (location.hash === "#ungroup") setTimeout(() => document.querySelector('.pipe-sub a')?.click(), 4000);
 // CARD-14: a press of the mouse is let finish before the cards are drawn again, so the click it makes is not lost
@@ -425,16 +350,96 @@ let PRESSED = 0;
 addEventListener("pointerdown", () => { PRESSED = Date.now(); }, true);
 for (const k of ["pointerup", "pointercancel"]) addEventListener(k, () => setTimeout(() => { PRESSED = 0; }), true);  // after the click
 const released = async () => { while (PRESSED && Date.now() - PRESSED < 1500) await new Promise(r => setTimeout(r, 30)); };
-(async function watchFront() {  // the server answers as soon as another iTerm2 tab comes to the front
-  for (;;) {
-    try {
-      const f = await api(`/api/front?tty=${encodeURIComponent(FRONT.tty || "")}&front=${FRONT.front ? 1 : 0}`);
-      if (f.tty !== FRONT.tty || !!f.front !== !!FRONT.front) {
-        await released();
-        FRONT = f;
-        if (LAST) { LAST.front = f; refresh.local = true; await refresh(); refresh.local = false; }
-      }
-    } catch (_) { await new Promise(r => setTimeout(r, 3000)); }
-  }
-})();
-every(loadArchive, 60000);  // SPD-6 (paceLoop: once the modules have run, above)
+
+// G58 (#735): what this script does once at the page's start, called by main.js after every script is read
+function startDialogs() {
+  $("nCwd").onfocus = () => { $("nDir").checked = true; };
+  $("dNew").addEventListener("input", newSum); $("dNew").addEventListener("change", newSum);
+  $("dJira").addEventListener("input", jiraSum); $("dJira").addEventListener("change", jiraSum);
+  $("bNew").onclick = () => CFG && CFG.picker === false ? openBlank() : openPicker();
+  $("bTeamsWrite").onclick = () => teamsWrite();  // TEAMS-13
+  $("nGo").onclick = () => opApi("/api/new", {place: $("nPlace").checked, key: $("nGo").dataset.key || "", cwd: $("nCwd").value, name: $("nName").value, prompt: $("nPrompt").value, ...($("nGo").dataset.agent ? {agent: $("nGo").dataset.agent} : {})}, {kind: "new", title: $("nName").value || $("nCwd").value.split("/").filter(Boolean).pop()})
+    .then(() => { $("dNew").close(); toast(openingMsg()); }).catch(x => toast(x.message));
+  $("dJira").addEventListener("mousedown", ev => { if (ev.target === $("dJira")) $("dJira").close(); });  // a click outside it closes it
+  $("jBack").onclick = () => showList(true);
+  $("jKey").oninput = filterTasks;
+  $("dJira").addEventListener("click", closeMenus);
+  $("jList").addEventListener("scroll", () => closeMenus());
+  $("jKey").onkeydown = ev => {
+    if (ev.key !== "Enter") return;
+    const vis = [...document.querySelectorAll("#jList .pk-row")].filter(r => r.style.display !== "none");
+    const v = $("jKey").value.trim();
+    if (/^[A-Za-z][A-Za-z0-9]+-\d+$/.test(v) && !vis.some(r => r.dataset.hay.startsWith(v.toLowerCase() + " "))) openCreate(v);
+    else if (!v) document.querySelector("#jList .pk-blank").click();  // an empty filter: a blank session
+    else if (vis.length === 1) vis[0].click();
+  };
+  $("jGo").onclick = () => {
+    const mode = (document.querySelector('input[name="jWhere"]:checked') || {}).value || "other";
+    if (mode === "other" && !$("jCwd").value.trim()) { $("jCwd").focus(); toast(t("needDir")); return; }
+    const also = [...document.querySelectorAll(".j-also:checked")].map(x => x.value).concat((($("jAlsoMore") || {}).value || "").split(/[\s,]+/).filter(Boolean));
+    const key = $("jGo").dataset.key, body = {key, mode, cwd: $("jCwd").value, extra: $("jExtra").value, also,
+      model: $("jGo").dataset.model || null, effort: $("jGo").dataset.effort || null, src: $("jGo").dataset.src || null};  // SRC-12: the draft's source
+    // SPD-5 (#243): the dialog goes at once; the coming session's card shows the steps, and Retry if it fails
+    const go = () => opApi("/api/from_jira", body, {kind: "new", title: key, retry: go}).then(() => toast(openingMsg())).catch(x => { if (inApp()) toast(x.message); });
+    $("dJira").close(); go();
+  };
+  $("pGo").onclick = applyProps;
+  $("pCompact").onclick = () => api("/api/props", {sid: PROPS.entry.id, compact: true}).then(() => { $("dProps").close(); toast(t("compactQueued")); setTimeout(refresh, 800); }).catch(x => toast(x.message));
+  $("pPendingClear").onclick = () => api("/api/pending/clear", {sid: PROPS.entry.id}).then(() => { $("dProps").close(); refresh(); });
+  // S-10: one close per click: the button is off until the answer comes (a double click sent /exit twice)
+  // S-17: Close never waits for the note: one still being written is finished and kept by the board
+  $("cGo").onclick = () => !$("cGo").disabled && ($("cGo").disabled = true) && ((function () { try { localStorage.setItem("mc.closeTab", $("cTab").checked ? "1" : "0"); } catch (_) {} })() ||
+    Promise.resolve(!!closeNote).then(later => opApi("/api/close", {sid: closing.entry.id, note: later ? "" : $("cNote").value, note_later: later, close_tab: $("cTab").checked}, {kind: "close", sid: closing.entry.id, title: sesName(closing)})
+    .then(r => { $("dClose").close(); clearInterval(openClose.tm); closing = closeNote = null;
+      toast(r.result === "ok" ? t("exitSent") : r.result === "ok-stopped-background" ? t("exitSentBg") : t("tabMissing"));
+      setTimeout(() => { refresh(); loadArchive(); }, 2500); }))
+    .catch(x => toast(x.message)).finally(() => { $("cGo").disabled = false; }));
+  $("frontPtr").onclick = () => { const c = document.querySelector("#lSess > .card.front"); if (c) c.scrollIntoView({behavior: "smooth", block: "center"}); };
+  $("clGo").onclick = cloneGo; $("clDir").onkeydown = ev => { if (ev.key === "Enter") cloneGo(); };
+  $("q").oninput = () => { runSearch(); clearTimeout(qT); qT = setTimeout(loadArchive, 250); };
+  $("qClear").onclick = () => { clearSearch(); $("q").focus(); };
+  $("q").onkeydown = ev => {
+    if (ev.key === "Escape") { clearSearch(); $("q").blur(); }
+    if (ev.key === "Enter") {  // the first hit: a live session, else a task, else an exact key
+      const card = $("lSess").querySelector(".card[data-go]"), task = $("lTasksQ").querySelector(".pk-row");
+      const one = SEARCH.sess === 1 && card && LAST && LAST.live.find(x => x.entry.id === card.dataset.sid);
+      if (one) { goTo(one); setTimeout(searchDone); } else if (task) task.click();  // a card's click opens its menu: Enter goes there
+    }
+  };
+  api("/api/config").then(c => { setCfg(c); applyTheme(c.theme); openLabels(); paintAgentSw();
+    if (c.language && I18N[c.language] && c.language !== LANG) { setLang(c.language); applyStatic(); renderPrs(); } if (LAST) { NODES.clear(); refresh(); } renderArchive(); }).catch(() => {});
+  applyStatic(); applySections();
+  // full screen: the board alone on the display; Esc or the same button leaves it
+  $("bFull").onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(x => toast(x.message));
+  $("bCollapse").append(icon("collapse"));
+  $("bCollapse").onclick = () => collapseAll();
+  paintViewBtns();
+  $("bSettings").onclick = () => openSettings().catch(x => toast(x.message));
+  $("bPower").onclick = () => {
+    if (LAST && LAST.power) return powerOn();
+    if (LAST && LAST.live.length) powerAsk(LAST.live);
+  };
+  $("sSave").onclick = saveSettings;
+  $("bCheck").onclick = () => checkSources();  // RAD-19: every source is read now; the button spins until they are
+  { const q0 = new URLSearchParams(location.search).get("q"); if (q0) $("q").value = q0; }  // ?q=... opens the board with a search
+  // ASG-21, ASG-22: every first load and the state's polling wait for the page's modules once
+  Promise.all([mcModule("Assignments"), mcModule("Notifications"), mcModule("Radar")]).then(() => { loadArchive(); loadProjects(); loadPrs(); loadCal(); loadMail(); setTimeout(loadFeeds, 1500); paceLoop(); });
+  if ($("q").value.trim()) setTimeout(runSearch, 1500);
+  every(loadMail, 30000);
+  every(loadCal, 120000);
+  every(loadFeeds, 30000);
+  every(loadPrs, 15000);
+  (async function watchFront() {  // the server answers as soon as another iTerm2 tab comes to the front
+    for (;;) {
+      try {
+        const f = await api(`/api/front?tty=${encodeURIComponent(FRONT.tty || "")}&front=${FRONT.front ? 1 : 0}`);
+        if (f.tty !== FRONT.tty || !!f.front !== !!FRONT.front) {
+          await released();
+          setFront(f);
+          if (LAST) { LAST.front = f; refresh.local = true; await refresh(); refresh.local = false; }
+        }
+      } catch (_) { await new Promise(r => setTimeout(r, 3000)); }
+    }
+  })();
+  every(loadArchive, 60000);  // SPD-6 (paceLoop: once the modules have run, above)
+}

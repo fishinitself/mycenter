@@ -194,7 +194,6 @@ function renderStrip() {
   requestAnimationFrame(() => bar.querySelectorAll(".dfree").forEach(f => { if (f.scrollWidth > f.clientWidth + 1) f.textContent = ""; }));
 }
 async function loadCal() { try { Radar.setCal(await api("/api/calendar")); renderStrip(); renderInbox(); refresh.local = true; await refresh(); refresh.local = false; } catch (_) {} }
-every(() => { renderStrip(); renderInbox(); }, 30000);
 
 // ---- mail: never marked read; delete (to Deleted Items) and flag only on request ----
 function mailWhen(m) { return ago(Date.now() / 1000 - tsSec(m.received)); }
@@ -539,9 +538,9 @@ function rsWhyLine(o) {  // RAD-11g: what the row wants and why, in words, on to
   // In work: whose it is and what that session waits for (its recap), so it is plain there is nothing for me
   const by = o.inWork && rsSession(o), rcBy = by && typeof RECAPS !== "undefined" && RECAPS.get(by.entry.id), next = recapFresh(by, rcBy) && rcBy.next;  // M-0g: a stale recap says nothing
   // #87: one its session works on, here all the same, says why: news the session has not taken in, or it is snoozed
-  const bs = !o.inWork && !o.faded && o.back && rsSession(o), back = bs && t("rsBack_" + o.back, rsSesName(bs));
-  const wfor = o.inWork && o.waitOn && by && (o.wait.who ? t("rsWhy_waitFor", o.wait.who, rsSesName(by)) : t(o.waitOn === "person" ? "rsWhy_waitPerson" : "rsWhy_waitBuild", rsSesName(by)));
-  const text = o.inWork ? wfor || (by ? t("rsWhy_workBy", rsSesName(by)) : t("rsWhy_work")) : o.inOthers && o.aside ? o.aside : o.faded === "later" ? t("rsWhy_later", new Date(o.until * 1000).toLocaleString(LANG, {weekday: "short", hour: "2-digit", minute: "2-digit"})) : o.faded === "dropped" ? t("rsWhy_dropped", (o.checked && o.checked.why) || "") : o.faded ? t(o.faded === "seen" ? "rsWhy_seen" : "rsWhy_done") : said ? t("rsSaid", said) : t(why);
+  const bs = !o.inWork && !o.faded && o.back && rsSession(o), back = bs && t("rsBack_" + o.back, sesName(bs));
+  const wfor = o.inWork && o.waitOn && by && (o.wait.who ? t("rsWhy_waitFor", o.wait.who, sesName(by)) : t(o.waitOn === "person" ? "rsWhy_waitPerson" : "rsWhy_waitBuild", sesName(by)));
+  const text = o.inWork ? wfor || (by ? t("rsWhy_workBy", sesName(by)) : t("rsWhy_work")) : o.inOthers && o.aside ? o.aside : o.faded === "later" ? t("rsWhy_later", new Date(o.until * 1000).toLocaleString(LANG, {weekday: "short", hour: "2-digit", minute: "2-digit"})) : o.faded === "dropped" ? t("rsWhy_dropped", (o.checked && o.checked.why) || "") : o.faded ? t(o.faded === "seen" ? "rsWhy_seen" : "rsWhy_done") : said ? t("rsSaid", said) : t(why);
   return el("div", {class: "cm-head rs-why a-" + a}, el("div", {class: "rs-why-act"}, icon(rowIcon(o)), " " + t(o.decide ? "rsAct_build_decide" : "rsAct_" + a) + (o.inWork ? " · " + t(rsTailOf(o)) : "")),
     el("div", {text, title: said ? t("rsChecked") : null}), next ? el("div", {class: "rs-why-next"}, recapMark("rcNext"), next) : null,
     back ? el("div", {class: "rs-why-next rs-back", text: back}) : null);
@@ -588,7 +587,6 @@ const rsSession = o => o.sid && LAST ? (LAST.live || []).find(s => s.entry.id ==
 // REC-7a: whom its idle session waits for, by its recap: "person", "build", or "" (it works, or it is not said)
 const rsWaitOn = o => { const s = rsSession(o); return o.wait && !(s && s.lane === "busy") && ["person", "build"].includes(o.wait.on) ? o.wait.on : ""; };
 const rsTailOf = o => o.waitOn === "person" ? "rsPeopleTail" : o.waitOn === "build" ? "rsBuildTail" : "rsWorkTail";
-const rsSesName = sesName;  // S-22
 // RAD-11g: what can be done with a row, in words: open it; Claude (its sessions, a new one); why it is here, seen
 function rsMenu(o, row) {
   // #145: short: what and why, then the object, its sessions one line each (Hand over in the line), a new one; then
@@ -704,7 +702,7 @@ function putOff(o, kind) {  // RAD-7 "Later": until a time (snoozeUntil, as a se
 }
 function rsSessionMark(o) {  // a dot in the session's color: a live session works on it (RAD-7 "In work")
   const s = rsSession(o);
-  return s ? el("span", {class: "rs-ses", style: "background:" + (COLORS[s.entry.color] || "var(--muted)"), title: t("rsInSession", rsSesName(s))}) : null;
+  return s ? el("span", {class: "rs-ses", style: "background:" + (COLORS[s.entry.color] || "var(--muted)"), title: t("rsInSession", sesName(s))}) : null;
 }
 // RAD-11g: a click takes the row to its session with the row's task (W-1a): the live one is handed it (once for each
 // state of the row) and gone to, a closed one resumed with it, or a new one a moment later (it can be cancelled); a
@@ -1100,13 +1098,17 @@ function renderRecaps(all, live) {
   refocus();
 }
 
-// Mirror the hovered or focused session across the two lists without moving either scroll position.
-for (const [from, to] of [["lSess", "lRecaps"], ["lRecaps", "lSess"]]) {
-  const highlight = e => {
-    const row = e.target.closest("[data-sid]");
-    if (!row || row.contains(e.relatedTarget)) return;
-    const other = $(to).querySelector('[data-sid="' + CSS.escape(row.dataset.sid) + '"]');
-    other?.classList.toggle("rc-peer", e.type === "mouseover" || e.type === "focusin");
-  };
-  for (const event of ["mouseover", "mouseout", "focusin", "focusout"]) $(from).addEventListener(event, highlight);
+// G58 (#735): what this script does once at the page's start, called by main.js after every script is read
+function startInbox() {
+  every(() => { renderStrip(); renderInbox(); }, 30000);
+  // Mirror the hovered or focused session across the two lists without moving either scroll position.
+  for (const [from, to] of [["lSess", "lRecaps"], ["lRecaps", "lSess"]]) {
+    const highlight = e => {
+      const row = e.target.closest("[data-sid]");
+      if (!row || row.contains(e.relatedTarget)) return;
+      const other = $(to).querySelector('[data-sid="' + CSS.escape(row.dataset.sid) + '"]');
+      other?.classList.toggle("rc-peer", e.type === "mouseover" || e.type === "focusin");
+    };
+    for (const event of ["mouseover", "mouseout", "focusin", "focusout"]) $(from).addEventListener(event, highlight);
+  }
 }

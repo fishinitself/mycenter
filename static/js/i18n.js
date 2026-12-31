@@ -544,6 +544,7 @@ const I18N = {
   }
 };
 let LANG = "ru";
+function setLang(l) { LANG = l; }  // G58: the page's language, set by its owner (another module cannot assign it)
 try { LANG = localStorage.getItem("mc.lang") || ""; } catch (_) {}
 if (!I18N[LANG]) LANG = ["ru", "id", "el"].find(l => (navigator.language || "").toLowerCase().startsWith(l)) || "en";
 // AG-5: the names in the texts: {A} the agent for new work, {C} the agent of the board's setup sessions, {H} the

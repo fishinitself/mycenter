@@ -263,29 +263,7 @@ function findSelect(index) {
   buttons.forEach((b, i) => b.classList.toggle("chosen", i === FIND.selected));
   buttons[FIND.selected].scrollIntoView({block: "nearest"});
 }
-$("openFind").onclick = () => openFind();
 
-$("findClose").onclick = () => $("dFind").close();
-$("findToggle").onclick = () => findMenu($("findMenu").hidden);
-$("dFind").addEventListener("click", ev => {
-  if (!ev.target.closest("#findToggle, #findMenu")) findMenu(false);
-});
-$("findText").oninput = ev => { if (!ev.isComposing) findStart(160); };
-$("findText").onkeydown = ev => {
-  if (ev.isComposing || $("findRows").inert || !$("findDetail").hidden) return;
-  if (["ArrowDown", "ArrowUp"].includes(ev.key)) {
-    ev.preventDefault(); findSelect(FIND.selected + (ev.key === "ArrowDown" ? 1 : -1));
-  }
-  if (ev.key === "Enter") { ev.preventDefault(); $("findRows").querySelector(".chosen")?.click(); }
-};
-$("dFind").oncancel = ev => {
-  if (!$("findMenu").hidden) { ev.preventDefault(); findMenu(false); $("findToggle").focus(); }
-  else if (!$("findDetail").hidden) { ev.preventDefault(); findBack(); }
-};
-$("dFind").onclose = () => {
-  FIND.rev++; clearTimeout(FIND.timer); FIND.tasks = null; FIND.loaded = undefined;
-  $("findRows").replaceChildren(); $("findDetail").replaceChildren(); $("findPager").replaceChildren();
-};
 
 function historyPager(pager, data, offset, change) {
   pager.replaceChildren();
@@ -296,54 +274,80 @@ function historyPager(pager, data, offset, change) {
   }
 }
 
-// PANE-15: browse only while visible. Keep the query when toggling the panel.
-(function archivePanel() {
-  const input = $("archiveQuery"), node = input.closest("[data-panel]"), rows = $("archiveRows");
-  const status = $("archiveStatus"), pager = $("archivePager");
-  let rev = 0, timer, offset = 0, visible = false;
-  function schedule(start = 0, delay = 0) {
-    const mine = ++rev;
-    clearTimeout(timer);
-    if (!visible) return;
-    offset = start;
-    const q = input.value.trim();
-    rows.inert = pager.inert = true;
-    status.textContent = rows.childElementCount ? "" : t("loading");
-    async function load() {
-      const data = await api("/api/history", {scope: "archived", q, limit: 40, offset}).catch(() => null);
-      if (mine !== rev) return;
-      if (data?.building) { status.textContent = t("findIndex"); timer = setTimeout(load, 400); return; }
-      if (offset && data && !data.items?.length) return schedule();
-      const items = data?.items || [], terms = data?.query ?? q;
-      status.textContent = !data ? t("findFailed") : items.length ? "" : t("nothingFound");
-      rows.replaceChildren(...items.map(row => {
-        const item = findSession(row, terms);
-        return el("button", {class: "archive-result", title: item.title, onclick: () => {
-          openFind("archived", q);
-          clearTimeout(FIND.timer);
-          FIND.pending = true; FIND.offset = offset;
-          item.open();
-        }}, el("strong", {}, markedText(item.title, terms)), el("span", {text: item.meta}),
-        item.excerpt && el("span", {class: "archive-excerpt"}, markedText(item.excerpt, terms)));
-      }));
-      rows.scrollTop = 0;
-      historyPager(pager, data || {}, offset, schedule);
-      rows.inert = pager.inert = false;
+
+// G58 (#735): what this script does once at the page's start, called by main.js after every script is read
+function startSearch() {
+  $("openFind").onclick = () => openFind();
+  $("findClose").onclick = () => $("dFind").close();
+  $("findToggle").onclick = () => findMenu($("findMenu").hidden);
+  $("dFind").addEventListener("click", ev => {
+    if (!ev.target.closest("#findToggle, #findMenu")) findMenu(false);
+  });
+  $("findText").oninput = ev => { if (!ev.isComposing) findStart(160); };
+  $("findText").onkeydown = ev => {
+    if (ev.isComposing || $("findRows").inert || !$("findDetail").hidden) return;
+    if (["ArrowDown", "ArrowUp"].includes(ev.key)) {
+      ev.preventDefault(); findSelect(FIND.selected + (ev.key === "ArrowDown" ? 1 : -1));
     }
-    timer = setTimeout(load, delay);
-  }
-  function toggle() {
-    if (visible === !node.hidden) return;
-    visible = !node.hidden;
-    schedule(offset);
-  }
-  function language() {
-    input.setAttribute("aria-label", t("archiveHint"));
-    if (visible) schedule(offset);
-  }
-  node.addEventListener("panelchange", toggle);
-  input.oninput = e => { if (!e.isComposing) schedule(0, 180); };
-  addEventListener("sessionschanged", () => schedule(offset));
-  addEventListener("boardlanguagechange", language);
-  language(); toggle();
-})();
+    if (ev.key === "Enter") { ev.preventDefault(); $("findRows").querySelector(".chosen")?.click(); }
+  };
+  $("dFind").oncancel = ev => {
+    if (!$("findMenu").hidden) { ev.preventDefault(); findMenu(false); $("findToggle").focus(); }
+    else if (!$("findDetail").hidden) { ev.preventDefault(); findBack(); }
+  };
+  $("dFind").onclose = () => {
+    FIND.rev++; clearTimeout(FIND.timer); FIND.tasks = null; FIND.loaded = undefined;
+    $("findRows").replaceChildren(); $("findDetail").replaceChildren(); $("findPager").replaceChildren();
+  };
+  // PANE-15: browse only while visible. Keep the query when toggling the panel.
+  (function archivePanel() {
+    const input = $("archiveQuery"), node = input.closest("[data-panel]"), rows = $("archiveRows");
+    const status = $("archiveStatus"), pager = $("archivePager");
+    let rev = 0, timer, offset = 0, visible = false;
+    function schedule(start = 0, delay = 0) {
+      const mine = ++rev;
+      clearTimeout(timer);
+      if (!visible) return;
+      offset = start;
+      const q = input.value.trim();
+      rows.inert = pager.inert = true;
+      status.textContent = rows.childElementCount ? "" : t("loading");
+      async function load() {
+        const data = await api("/api/history", {scope: "archived", q, limit: 40, offset}).catch(() => null);
+        if (mine !== rev) return;
+        if (data?.building) { status.textContent = t("findIndex"); timer = setTimeout(load, 400); return; }
+        if (offset && data && !data.items?.length) return schedule();
+        const items = data?.items || [], terms = data?.query ?? q;
+        status.textContent = !data ? t("findFailed") : items.length ? "" : t("nothingFound");
+        rows.replaceChildren(...items.map(row => {
+          const item = findSession(row, terms);
+          return el("button", {class: "archive-result", title: item.title, onclick: () => {
+            openFind("archived", q);
+            clearTimeout(FIND.timer);
+            FIND.pending = true; FIND.offset = offset;
+            item.open();
+          }}, el("strong", {}, markedText(item.title, terms)), el("span", {text: item.meta}),
+          item.excerpt && el("span", {class: "archive-excerpt"}, markedText(item.excerpt, terms)));
+        }));
+        rows.scrollTop = 0;
+        historyPager(pager, data || {}, offset, schedule);
+        rows.inert = pager.inert = false;
+      }
+      timer = setTimeout(load, delay);
+    }
+    function toggle() {
+      if (visible === !node.hidden) return;
+      visible = !node.hidden;
+      schedule(offset);
+    }
+    function language() {
+      input.setAttribute("aria-label", t("archiveHint"));
+      if (visible) schedule(offset);
+    }
+    node.addEventListener("panelchange", toggle);
+    input.oninput = e => { if (!e.isComposing) schedule(0, 180); };
+    addEventListener("sessionschanged", () => schedule(offset));
+    addEventListener("boardlanguagechange", language);
+    language(); toggle();
+  })();
+}

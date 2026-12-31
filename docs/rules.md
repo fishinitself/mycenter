@@ -2791,11 +2791,17 @@ ARCH-12. **One owner per subject on the page.** The server's field of a subject 
 ARCH-13. **The classic scripts reach a module through one bridge:** the module puts its API, and only that, on
         `globalThis.<Name>`, then says "mc:<Name>" once. The bridges go when the last classic script has moved.
 ARCH-14. **The page starts in a known order.** The classic scripts run in their order (`i18n`, `util`, `sessions`,
-        `map`, `inbox`, `board`, `settings`, `dialogs`, `search`, `summary`), none async or deferred, and only the page's
+        `map`, `inbox`, `board`, `settings`, `dialogs`, `search`, `summary`, `main`), none async or deferred, and only the page's
         modules are `type="module"`. Modules run after the classic scripts, so the page's first loads and its polling
         wait for every module (`mcModule`, in `dialogs.js`); a script uses a later one only inside functions.
 ARCH-15. **The page's transport and texts have one owner each:** only `util.js` calls the network (`api()`, and
         `boardVersion()` without the page's token), and `api`, `I18N` and `t` are defined once.
+ARCH-17. **A page script declares; `main.js` starts (#743).** A script's top level only declares its names and sets up its
+        own data; what it does once at the start with page functions or another script's names (wiring the page, the
+        first loads) is in its one `start<Name>()` (`board.js`: `startBoard`), which `main.js` calls, and only those, in
+        the scripts' order. No script assigns another's variable: it calls the owner's setter (`setCfg`, `setLang`,
+        `setOpen`, ...). So the scripts can become modules (G58), whose order of running is their own and whose
+        imported names cannot be assigned. check_page reads the scripts with a tokenizer (`tests/jstok.js`).
 ARCH-16. **Each document has one job.** `docs/rules.md` says what the board does now, every rule tied to a test
         (`tests/test_spec.py`); `docs/architecture.md` describes how it is built and how data flows; Issues hold defects
         and work to do; `CLAUDE.md` says how to work on the code and points to these rules. What comes next and in which

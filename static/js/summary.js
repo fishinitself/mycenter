@@ -186,4 +186,8 @@ function sumDraw(b, d) {
   page.replaceChildren(head, el("section", {}, el("div", {class: "sum-kicker", text: t("sumHow")}), lede, figs, chart, legend), tasks,
     el("div", {class: "sum-foot", text: t("sumFoot")}));
 }
-$("bSummary").onclick = () => openSummary();
+
+// G58 (#735): what this script does once at the page's start, called by main.js after every script is read
+function startSummary() {
+  $("bSummary").onclick = () => openSummary();
+}

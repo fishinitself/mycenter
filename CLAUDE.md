@@ -55,7 +55,7 @@ A local board of coding agents' sessions (Claude Code and Codex, AG-0), and of e
 
 ## How the code is organized
 
-The architecture's rules are ARCH-1..ARCH-16 in `docs/rules.md`, "Architecture"; what follows is how to work by them.
+The architecture's rules are ARCH-1..ARCH-17 in `docs/rules.md`, "Architecture"; what follows is how to work by them.
 Each rule here has a test that fails when the code breaks it. The rules of `docs/rules.md` are cited by the tests
 that check them ("PR-5: …"); a rule without a test is listed in `tests/test_spec.py` with why, and `test_spec` fails on
 a rule with neither. A feature is checked for every agent too: `tests/test_matrix.py` (AG-7) has a cell for each
@@ -124,6 +124,8 @@ around a test.
   `globalThis.<Name>` with one "mc:<Name>" event; no DOM, words, network, storage or timers in it; it imports only its
   siblings; one place hands it the server's field; it gets a row in check_page's `MODULE`. Only `util.js` calls the
   network. The classic scripts keep their order (`ORDER` in check_page); the first loads wait for every module.
+- **A page script declares, `main.js` starts (ARCH-17):** start-up work goes into the script's `start<Name>()`, called by
+  `main.js`; another script's variable changes only through its owner's setter.
 - **Where new code goes:** a call to a service → `services/`; a decision → `rules/`; reading a source →
   `sources/`; Claude sessions and terminals → `sessions/`; a config key → `settings/` (see Conventions); a page
   endpoint → the board module of that part of the page plus one route in `server.py`.

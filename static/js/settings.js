@@ -135,6 +135,11 @@ let LSOURCES = [];
 const LS_ON = new WeakMap();  // #478: a list's sources chosen in the settings window before their query is typed
 const listSourcesOf = it => LSOURCES.filter(s => it.match && s.asks.some(k => { const v = it.match[k]; return typeof v === "string" ? v.trim() : v; }));
 let SINFO = {}, TSOURCES = [], TSHOWS = {}, WSINFO = {}, ARULES = [], ASTATES = {}, SVER = null, SORIG = "", CFGCH = null, CFGVER = null, CFGPROB = [], SWORK = {}, SDEF = {}, STAB = "general", MROBOTS = [];
+// G58: what the board says of the config (its change, version, problems) and the open tab, set by their owner
+function setCfgNews(ch) { CFGCH = ch; }
+function setCfgVer(v) { CFGVER = v; }
+function setCfgProb(p) { CFGPROB = p; }
+function setSettingsTab(tb) { STAB = tb; }
 const clone = o => JSON.parse(JSON.stringify(o ?? null));
 function getP(o, path) { return path.split(".").reduce((a, k) => a == null ? undefined : a[k], o); }
 function setP(o, path, v) {
@@ -1249,13 +1254,6 @@ function verLine(bv) {
 }
 let SSAVED = false;
 const QW_NOTES = new WeakMap();  // a list -> what Claude's writing of its queries found (shown until Settings is drawn anew from the file)
-$("dSettings").addEventListener("close", () => {
-  diffHide();
-  const saved = SSAVED;
-  if (!saved) applyTheme(CFG && CFG.theme); SSAVED = false; $("dSettings").classList.remove("pv-live"); pvHighlight(null);
-  if (saved && PREVIEW) { PREVIEW.until = Date.now() / 1000; PREVIEW.again = null; setTimeout(() => { if (PREVIEW && PREVIEW.until) boardPreview(null); }, 60000); }
-  else boardPreview(null);  // saved: the draft stays until the board places the items so itself (no flash of the old places)
-});
 // a list's rules shown on the board: Settings steps aside, to the side away from "Radar"
 // Settings opens right beside "Radar" (when there is room), so a list's draft is seen there as the rules change
 function placeSettings() {
@@ -1302,17 +1300,29 @@ async function saveSettings() {
   } catch (x) { toast(x.message); }
 }
 async function applyConfig() {  // the config changed (here, by Claude or in the file): language, theme, labels, data
-  CFG = await api("/api/config"); openLabels(); paintAgentSw();
+  setCfg(await api("/api/config")); openLabels(); paintAgentSw();
   applyTheme(CFG.theme);
-  if (CFG.language && CFG.language !== LANG) { LANG = CFG.language; try { localStorage.setItem("mc.lang", LANG); } catch (_) {} }
+  if (CFG.language && CFG.language !== LANG) { setLang(CFG.language); try { localStorage.setItem("mc.lang", LANG); } catch (_) {} }
   applyStatic(); NODES.clear(); refresh(); renderArchive(); renderPrs(); loadProjects(); setTimeout(loadPrs, 4000); setTimeout(loadCal, 4000); setTimeout(loadCal, 15000); setTimeout(loadMail, 4000); setTimeout(loadFeeds, 4000);
 }  // the sources poll at once on a change; a slow calendar gets a second look
 let LIVE_IDS = new Set();
+function setLiveIds(x) { LIVE_IDS = x; }
 function renderArchive() {
-  ARCH = ARCH.filter(e => !LIVE_IDS.has(e.id));
+  setArch(ARCH.filter(e => !LIVE_IDS.has(e.id)));
   const more = ARCH_TOTAL > ARCH.length ? el("button", {class: "arch-more", text: t("archMore", Math.min(100, ARCH_TOTAL - ARCH.length)), onclick: archiveMore}) : null;
   if (!ARCH_READ) { $("lArch").replaceChildren(); $("nArch").textContent = ARCH_TOTAL; return applySections(); }
   $("lArch").replaceChildren(...(ARCH.length ? ARCH.map(archCard) : [el("div", {class: "empty", text: t("nothingFound")})]), ...(more ? [more] : []));
   $("nArch").textContent = ARCH_TOTAL > ARCH.length ? t("archOf", ARCH.length, ARCH_TOTAL) : ARCH.length;
   applySections();
+}
+
+// G58 (#735): what this script does once at the page's start, called by main.js after every script is read
+function startSettings() {
+  $("dSettings").addEventListener("close", () => {
+    diffHide();
+    const saved = SSAVED;
+    if (!saved) applyTheme(CFG && CFG.theme); SSAVED = false; $("dSettings").classList.remove("pv-live"); pvHighlight(null);
+    if (saved && PREVIEW) { PREVIEW.until = Date.now() / 1000; PREVIEW.again = null; setTimeout(() => { if (PREVIEW && PREVIEW.until) boardPreview(null); }, 60000); }
+    else boardPreview(null);  // saved: the draft stays until the board places the items so itself (no flash of the old places)
+  });
 }

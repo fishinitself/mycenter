@@ -184,6 +184,7 @@ function recapFresh(s, rc) {
   return Math.max(tsSec(e.last_text_ts), tsSec(e.last_prompt_ts)) <= read;
 }
 let CFG = {issue_bases: []};
+function setCfg(c) { CFG = c; }  // G58: the board's config for the page, set here
 function keyUrl(k) {
   const p = k.split("-")[0], b = CFG.issue_bases;
   if (CFG.key_routes && CFG.key_routes[p]) return CFG.key_routes[p] + "/browse/" + k;
@@ -488,6 +489,7 @@ function summary(tree, embedded) {
 const GROUPS = [["done", "ok", "grpDone"], ["owned", "open", "grpOwned"], ["mention", "dots", "grpMention"], ["hidden", "x", "grpHidden"]];  // #529: icons
 // what of a card's tree is open: what the user chose (kept in this browser), else the nodes open and the groups folded
 let TREE = {};
+function setTree(x) { TREE = x; }
 try { TREE = JSON.parse(localStorage.getItem("mc.tree") || "{}"); } catch (_) {}
 const treeOpen = (sid, key) => { const v = TREE[sid + "|" + key]; return v === undefined ? !key.startsWith("grp:") : v; };
 function saveTree() { try { localStorage.setItem("mc.tree", JSON.stringify(TREE)); } catch (_) {} }

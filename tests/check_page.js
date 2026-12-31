@@ -601,7 +601,7 @@ const fail = msg => { console.error(msg); process.exit(1); };
       || !/onclick: go, oncontextmenu: menu/.test(ib) || !/rs-dots/.test(ib))
     fail("CARD-14, RAD-11g: a click does not go to the session, the menu is not a right click or ⋯, or a double click is back");
   const board = fs.readFileSync(path.join(STATIC, "js", "board.js"), "utf8"), dlg = fs.readFileSync(path.join(STATIC, "js", "dialogs.js"), "utf8");
-  if (/box\.replaceChildren\(\.\.\.want\)/.test(board) || !/syncKids\(box, want\)/.test(board) || !/await released\(\);\s*FRONT = f;/.test(dlg))
+  if (/box\.replaceChildren\(\.\.\.want\)/.test(board) || !/syncKids\(box, want\)/.test(board) || !/await released\(\);\s*setFront\(f\);/.test(dlg))
     fail("CARD-14: the cards are taken out and put back on every drawing, or the front tab redraws them under a press: the click is lost");
 }
 // CARD-15 (#653): the properties window keeps the task, the notes, the model, the effort, compact, the queue and the
@@ -1104,15 +1104,59 @@ for (const f of modules) {
 }
 // ARCH-14: the classic scripts run in this order, plain (no async, no defer); the modules are the only type="module"
 // scripts; the page's first loads and its polling wait for every module (dialogs.js, mcModule)
-const ORDER = ["i18n.js", "util.js", "sessions.js", "map.js", "inbox.js", "board.js", "settings.js", "dialogs.js", "search.js", "summary.js"];
+const ORDER = ["i18n.js", "util.js", "sessions.js", "map.js", "inbox.js", "board.js", "settings.js", "dialogs.js", "search.js", "summary.js", "main.js"];
 if (files.join() !== ORDER.join()) fail("ARCH-14: the scripts' order is " + files.join() + "; check_page's ORDER says " + ORDER.join());
 for (const m of html.matchAll(/<script\b([^>]*)>/g)) {
   if (/\b(async|defer)\b/.test(m[1])) fail("ARCH-14: a script loads async or deferred: " + m[0]);
   if (/type="module"/.test(m[1]) && !/src="\/js\/state\/[\w.-]+"/.test(m[1])) fail("ARCH-14: a module outside static/js/state: " + m[0]);
 }
 {
-  const start = classic["dialogs.js"].split("\n").find(l => /^(Promise\.all\(\[)?mcModule\(/.test(l)) || "";
+  const start = classic["dialogs.js"].split("\n").find(l => /^\s*(Promise\.all\(\[)?mcModule\(/.test(l)) || "";
   for (const f of modules) if (!start.includes(`mcModule("${MODULE[f] && MODULE[f].name}")`)) fail(`ARCH-14: the page's first loads do not wait for ${f}`);
+}
+// ARCH-17: a script's top level only declares and sets up its own data: what it does at the start, with another
+// script's names or with page functions, is in its start function, which main.js calls in the scripts' order; and no
+// script assigns another's variable (it calls the owner's setter). G58 (#735): the scripts can become modules,
+// whose order of running is their own and whose imported names cannot be assigned.
+{
+  const {tokens, eagerRefs, topNames, declaredNames} = require("./jstok.js");
+  {  // the tokenizer itself: a name used only inside ${…} is code, a "/" after a name divides, a regex is no code
+    const N = new Set(["foo", "bar", "baz", "qux", "zed"]), eq = (a, b, what) => { if (JSON.stringify(a) !== JSON.stringify(b)) fail(`ARCH-17: jstok ${what}: ${JSON.stringify(a)}`); };
+    eq(eagerRefs("const a = `x ${foo} ${`y ${bar}`}`; const r = /baz/g, d = n / 2 / qux;", N).map(x => x[1]), ["foo", "bar", "qux"], "reads code in templates, not in a regex");
+    eq(eagerRefs("const f = () => foo(); function g(a = bar) { baz(); } const o = {m() { qux(); }}; const h = (a = zed) => 1;", N), [], "skips functions' bodies and parameters");
+    eq(eagerRefs("(function () { foo(); })(); (() => { bar(); })(); if (x) { baz(); } o.qux(); ({zed: 1});", N).map(x => x[1]), ["foo", "bar", "baz"], "reads what runs at once");
+    eq([...topNames("let a = 1, b = f(1, 2), {c, d: e} = o; function g() { let h; } const k = x ? y : z;")], ["a", "b", "c", "e", "g", "k"], "top names");
+    eq(["since", "x", "ev", "p", "y"].map(n => declaredNames("function f(p) { const now = 1, since = 2; [1].map(ev => ev); for (const x of y) {} }").has(n)), [true, true, true, true, false], "declared names");
+  }
+  const tops = Object.fromEntries(Object.entries(classic).map(([f, src]) => [f, topNames(src)]));
+  const fns = new Set(Object.values(classic).flatMap(src => [...src.matchAll(/^(?:async )?function\s+([\w$]+)/gm)].map(x => x[1])));
+  const pageNames = new Set([...Object.values(tops).flatMap(s => [...s]), ...modules.map(f => MODULE[f] && MODULE[f].name).filter(Boolean)]);
+  const owner = {};
+  for (const [f, s] of Object.entries(tops)) for (const n of s) owner[n] = f;
+  for (const [f, src] of Object.entries(classic)) {
+    if (f === "main.js") continue;
+    const names = new Set([...pageNames].filter(n => fns.has(n) || !tops[f].has(n)));
+    const hit = eagerRefs(src, names)[0];
+    if (hit) fail(`ARCH-17: ${f}:${hit[0]} uses ${hit[1]} at its top level; do it in its start function, called by main.js`);
+  }
+  for (const [f, src] of Object.entries(classic)) {  // a name declared twice: the later one wins, silently
+    const seen = new Set();
+    for (const m of src.matchAll(/^(?:async )?function\s+([\w$]+)/gm)) { if (seen.has(m[1])) fail(`ARCH-17: ${f} declares ${m[1]} twice`); seen.add(m[1]); }
+  }
+  const startOf = f => "start" + f[0].toUpperCase() + f.slice(1, -3);  // board.js: startBoard
+  const starts = ORDER.filter(f => f !== "main.js" && new RegExp("^function " + startOf(f) + "\\(\\)", "m").test(classic[f])).map(startOf);
+  const said = tokens(classic["main.js"]).filter(x => x.t === "id").map(x => x.v);
+  if (said.join() !== starts.join()) fail("ARCH-17: main.js calls " + said.join() + "; the scripts' start functions, in their order, are " + starts.join());
+  for (const [f, src] of Object.entries(classic)) {
+    const ts = tokens(src), local = declaredNames(src);
+    ts.forEach((x, k) => {
+      if (x.t !== "id" || !owner[x.v] || owner[x.v] === f || local.has(x.v)) return;
+      const p = ts[k - 1], n = ts[k + 1];
+      if (p && p.t === "punct" && (p.v === "." || p.v === "?.")) return;
+      const assigns = (n && n.t === "punct" && /^(=|\+=|-=|\*=|\/=|%=|\*\*=|<<=|>>=|&&=|\|\|=|\?\?=|\+\+|--)$/.test(n.v)) || (p && p.t === "punct" && /^(\+\+|--)$/.test(p.v));
+      if (assigns) fail(`ARCH-17: ${f}:${x.line} assigns ${x.v} of ${owner[x.v]}; call its owner's setter`);
+    });
+  }
 }
 // ARCH-15: the page's transport and texts have one owner each: util.js calls fetch (api(), boardVersion()); api,
 // I18N and t are defined once
@@ -1123,7 +1167,7 @@ for (const [name, re] of [["api", /^async function api\(/m], ["I18N", /^const I1
 }
 {  // ARCH-14, ASG-22: the page's first state load and its polling start once its modules have run, never before
   const calls = files.flatMap(f => fs.readFileSync(path.join(STATIC, "js", f), "utf8").split("\n").filter(l => /(^|[^\w.])paceLoop\(\)/.test(l) && !/function paceLoop/.test(l)));
-  if (calls.length !== 1 || !/^(Promise\.all\(\[)?mcModule\(/.test(calls[0])) fail("ASG-22: paceLoop() starts outside the modules' wait: " + JSON.stringify(calls));
+  if (calls.length !== 1 || !/^\s*(Promise\.all\(\[)?mcModule\(/.test(calls[0])) fail("ASG-22: paceLoop() starts outside the modules' wait: " + JSON.stringify(calls));
 }
 const done = `ok: ${files.length} scripts, ${modules.length} module(s); ${langs.join(", ")}, ${all.size} keys each; ${new Set(fields).size} Settings fields in the reference`;
 // ARCH-9, ARCH-13: each module, imported as the page imports it, adds exactly its own name to globalThis: its default
