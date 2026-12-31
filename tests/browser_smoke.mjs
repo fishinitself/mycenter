@@ -44,9 +44,12 @@ try {
   }
   if (!ws) throw new Error("Chrome did not start");
   const sock = new WebSocket(ws); await new Promise((r, j) => { sock.onopen = r; sock.onerror = j; setTimeout(() => j(new Error("Chrome's page did not connect in 30 s (#594)")), 30000); });
-  let id = 0; const pend = new Map();
+  let id = 0, flipView = false; const pend = new Map();
   sock.onmessage = m => {
     const d = JSON.parse(m.data);
+    if (d.method === "Fetch.requestPaused" && flipView) {  // #760: the stored view changes after the first paint, before the modules run
+      flipView = false; sock.send(JSON.stringify({id: ++id, method: "Runtime.evaluate", params: {expression: "localStorage.setItem('mc.view', 'board')"}}));
+    }
     if (d.method === "Fetch.requestPaused") { const [mm, pp] = seamAnswer(d.params); sock.send(JSON.stringify({id: ++id, method: mm, params: pp})); return; }  // G58: tests/page_seam.mjs
     if (pend.has(d.id)) { pend.get(d.id)(d); pend.delete(d.id); return; }
     if (d.method === "Page.javascriptDialogOpening") {  // #594: an alert or confirm would stop the page: say so, dismiss it
@@ -95,6 +98,15 @@ try {
   await cmd("Fetch.enable", {patterns: SEAM_PATTERNS});
   await cmd("Page.navigate", {url: `http://127.0.0.1:${port}/`});
   for (let i = 0; i < 300 && !(await ev("typeof LAST !== 'undefined' && !!LAST && document.readyState === 'complete'", "page ready")); i++) await sleep(100);
+  {  // #760: VIEW starts as the view index.html painted, even if the stored one changes while the modules load
+    await ev("localStorage.setItem('mc.view', 'map'), 1", "page ready");
+    flipView = true;
+    await cmd("Page.navigate", {url: `http://127.0.0.1:${port}/`});
+    for (let i = 0; i < 300 && !(await ev("typeof LAST !== 'undefined' && !!LAST && document.readyState === 'complete'", "page ready")); i++) await sleep(100);
+    const snap = await ev("[VIEW, document.documentElement.dataset.view, localStorage.getItem('mc.view')].join()", "page ready");
+    if (snap !== "map,map,board") errors.push("VIEW is not the painted view (#760): " + snap);
+    await ev("setView('board'), 1", "page ready");
+  }
   const title = await ev("document.querySelector('h1') && document.querySelector('h1').textContent", "title");
   if (title !== "MY CENTER") errors.push("the page did not render its header: " + title);
   // PANE-11, PANE-13: new profiles start on Board. The search overlay leaves the board in place.

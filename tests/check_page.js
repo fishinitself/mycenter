@@ -1132,6 +1132,11 @@ if ([...files].sort().join() !== [...ORDER].sort().join()) fail("ARCH-14: the pa
     eq(kinds("import {C} from './a.js'; const {[missing]: v, w = dflt(x)} = o; ({C} = o); [C, z] = q; y[0] = 1; const r = s[1];"),
       "missing:free dflt:free x:free o:free C:top= o:free C:top= z:free= q:free y:free s:free",
       "a computed key and a default are uses; a destructuring assignment writes its targets (#754)");
+    eq(kinds("import {L} from './a.js'; function f(rows) { for ({L} of rows) {} for (L of rows) {} for ([L] in rows) {} for (const x of rows) use(x); }"),
+      "L:top= L:top= L:top= use:free", "a loop's target with no declaration is written (#760)");
+    eq(eagerRefs("['a'].forEach(t => foo(t)); const b = [1].map(function () { return bar; }); const c = () => [1].forEach(x => baz); " +
+      "rows.map(x => ({go: () => qux()})); o.forEach((k, v) => { zed(k); });", N).map(x => x[1]), ["foo", "bar", "zed"],
+      "an array method's callback runs at once; a function it makes does not (#760)");
   }
   // what a script declares and does, without its import and export statements
   const bare = src => src.replace(/^(import|export)\b[^;]*;/gm, m => m.replace(/[^\n]/g, " "));
@@ -1174,7 +1179,7 @@ if ([...files].sort().join() !== [...ORDER].sort().join()) fail("ARCH-14: the pa
   for (const [src, want] of [["const a = 1; function f() { document.body; addEventListener('x', g); }", 0],
     ["document.addEventListener('x', g);", 1], ["const o = new ResizeObserver(g);", 1], ["if (location.hash) setTimeout(g, 1);", 2],
     ["(function () { $('x').onclick = g; })();", 1], ["try { A = localStorage.getItem('a'); } catch (_) {}", 0],
-    ["const set = () => document.body;\nconst go = () => set();\ngo();", 1], ["const W = (k, l) => ({k, l});\nconst F = [W('a', 'b')];", 0]])
+    ["const set = () => document.body;\nconst go = () => set();\ngo();", 1], ["['click', 'keydown'].forEach(type => document.addEventListener(type, g));", 1], ["const W = (k, l) => ({k, l});\nconst F = [W('a', 'b')];", 0]])
     if (effects(src).length !== want) fail(`ARCH-17: check_page's top-level effects finder is wrong on ${src}: ${JSON.stringify(effects(src))}`);
   const effectSlips = (f, src) => effects(src).map(([line, name]) => `ARCH-17: ${f}:${line} uses ${name} at its top level; wire the page in its start function`);
   if (effectSlips("x.js", "const a = 1;\ndocument.title = 'x';").join() !== "ARCH-17: x.js:2 uses document at its top level; wire the page in its start function")
@@ -1190,6 +1195,11 @@ if ([...files].sort().join() !== [...ORDER].sort().join()) fail("ARCH-14: the pa
   if (said.join() !== starts.join()) fail("ARCH-17: main.js calls " + said.join() + "; the scripts' start functions, in their order, are " + starts.join());
   // ARCH-13, G58: a script reaches another's names only by importing them, exactly those it uses, from their owner;
   // it exports only what another imports; a name of neither the page nor the browser is a slip (a missing import)
+  // every static import, wherever it stands (an indented one too, #760): import x / import {…} / import "…"
+  const importsIn = src => { const ts = tokens(src); return ts.filter((x, k) => x.t === "id" && x.v === "import" && !(ts[k - 1] && (ts[k - 1].v === "." || ts[k - 1].v === "?."))
+    && !(ts[k + 1] && (ts[k + 1].v === "(" || ts[k + 1].v === "."))).length; };
+  for (const [src, n] of [['import {a} from "./a.js";\n  import b from "./b.js";\nfoo(); import c from "./c.js";', 3], ['const m = import("./x.js"); import.meta.url;', 0]])
+    if (importsIn(src) !== n) fail(`ARCH-13: check_page's import counter is wrong on ${src}`);
   const imported = {}, exported = {}, asDefault = {};
   for (const [f, src] of Object.entries(pages)) {
     imported[f] = {}; asDefault[f] = new Set();
@@ -1199,7 +1209,7 @@ if ([...files].sort().join() !== [...ORDER].sort().join()) fail("ARCH-14: the pa
         imported[f][n] = m[3];
         if (m[1]) asDefault[f].add(n);
       }
-    if ((src.match(/^import\b/gm) || []).length !== (src.match(/^import\s+(?:\w+|\{[^}]*\})\s+from\s+"\.\/[\w./-]+";/gm) || []).length) fail(`ARCH-13: ${f} has an import of another form: import {a, b} from "./x.js", or a state module's default`);
+    if (importsIn(src) !== (src.match(/^import\s+(?:\w+|\{[^}]*\})\s+from\s+"\.\/[\w./-]+";/gm) || []).length) fail(`ARCH-13: ${f} has an import of another form, or not at a line's start: import {a, b} from "./x.js", or a state module's default`);
     exported[f] = new Set();
     for (const m of src.matchAll(/^export\s+\{([^}]*)\};/gm)) for (const n of m[1].split(",").map(x => x.trim()).filter(Boolean)) exported[f].add(n);
     if (/^export\s+(?!\{)/m.test(src) || /\bimport\s*\(/.test(bare(src))) fail(`ARCH-13: ${f} exports otherwise than one export {…} at its end, or imports at run time`);
@@ -1255,15 +1265,18 @@ if ([...files].sort().join() !== [...ORDER].sort().join()) fail("ARCH-14: the pa
 // I18N and t are defined once
 // fetch, window.fetch, globalThis["fetch"], a fetch passed on: any reach of the browser's fetch (#754)
 const reachesFetch = src => {
-  const {tokens} = require("./jstok.js"), ts = tokens(src), G = x => x && x.t === "id" && /^(window|globalThis|self)$/.test(x.v);
+  const {tokens} = require("./jstok.js"), ts = tokens(src);
   return ts.some((x, k) => {
     const p = ts[k - 1];
-    if (x.t === "id" && x.v === "fetch") return !(p && p.t === "punct" && (p.v === "." || p.v === "?.")) || G(ts[k - 2]);
-    return x.t === "str" && /^["'`]fetch["'`]$/.test(x.v) && p && p.v === "[" && G(ts[k - 2]);
+    // fetch, window.fetch, browser.fetch through an alias, b["fetch"] (#760); writing a field named so is data (ws().fetch = on)
+    const set = n => n && n.t === "punct" && n.v === "=";
+    if (x.t === "id" && x.v === "fetch") return !(p && (p.v === "." || p.v === "?.") && set(ts[k + 1]));
+    return x.t === "str" && /^["'`]fetch["'`]$/.test(x.v) && p && p.v === "[" && !(ts[k + 1] && ts[k + 1].v === "]" && set(ts[k + 2]));
   });
 };
 for (const [src, want] of [["fetch('/a')", true], ["window.fetch('/a')", true], ["globalThis['fetch']('/a')", true], ["self . fetch ('/a')", true],
-  ["const f = fetch;", true], ["api('/a'); o.fetch(); // fetch('/a')", false], ["val('fetch'); t('opStep_fetch')", false]])
+  ["const f = fetch;", true], ["const browser = window; browser.fetch('/a');", true], ["const b = self; b['fetch']('/a');", true],
+  ["const g = browser.fetch;", true], ["api('/a'); // fetch('/a')", false], ["val('fetch'); t('opStep_fetch'); ws().fetch = on; o['fetch'] = 1;", false]])
   if (reachesFetch(src) !== want) fail(`ARCH-15: check_page's fetch finder is wrong on ${src}`);
 for (const [f, src] of Object.entries(pages)) if (f !== "util.js" && reachesFetch(src)) fail(`ARCH-15: ${f} reaches fetch; ask util.js (api, boardVersion)`);
 for (const [name, re] of [["api", /^async function api\(/m], ["I18N", /^const I18N\b/m], ["t", /^function t\(/m]]) {
