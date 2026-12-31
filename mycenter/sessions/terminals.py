@@ -147,7 +147,7 @@ end tell'''
         """iTerm2 reads this escape sequence written to the tab's tty; the program in the tab never sees it."""
         seq = ("\033]6;1;bg;*;default\a" if not rgb else
                "".join(f"\033]6;1;bg;{c};brightness;{v}\a" for c, v in zip(("red", "green", "blue"), rgb)))
-        with open(tty, "w") as f:
+        with open(tty, "w", encoding="utf-8") as f:
             f.write(seq)
 
     def new_tab(self, command):

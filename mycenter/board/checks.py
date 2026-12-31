@@ -77,7 +77,7 @@ def _load():
         return
     _state["loaded"] = True
     try:
-        with open(PATH) as f:
+        with config.read_open(PATH) as f:
             got = json.load(f)
         if isinstance(got, dict):
             _cache.update({k: v for k, v in got.items() if isinstance(v, dict)})

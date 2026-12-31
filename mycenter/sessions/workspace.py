@@ -301,7 +301,7 @@ def git_root(d):
             gf = os.path.join(d, ".git")
             if os.path.isfile(gf):  # a worktree: its main clone
                 try:
-                    with open(gf) as f:
+                    with open(gf, encoding="utf-8") as f:
                         m = re.search(r"gitdir:\s*(.+?)/\.git/worktrees/", f.read())
                     if m:
                         return m[1]

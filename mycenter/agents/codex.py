@@ -93,7 +93,7 @@ class Codex(Agent):
         roots = glob.glob(os.path.join(connections.codex.home(), "plugins", "cache", "*", "mycenter", "*", ".codex-plugin"))
         def ver(r):  # CX-18: the newest by its version, as the board's start picks it
             try:
-                with open(os.path.join(r, "plugin.json")) as f:
+                with open(os.path.join(r, "plugin.json"), encoding="utf-8") as f:
                     return tuple(int(x) for x in json.load(f)["version"].split("."))
             except Exception:
                 return ()

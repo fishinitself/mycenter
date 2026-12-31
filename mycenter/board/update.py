@@ -21,7 +21,7 @@ def _ver(v):
 
 def version(root=ROOT):
     try:
-        with open(os.path.join(root, ".claude-plugin", "plugin.json")) as f:
+        with open(os.path.join(root, ".claude-plugin", "plugin.json"), encoding="utf-8") as f:
             return json.load(f)["version"]
     except Exception:
         return None
@@ -64,7 +64,7 @@ def auto_update(home=None):
     """Whether Claude Code updates the plugin's marketplace by itself: True or False, None when it is not installed so.
     A marketplace of a third party (this one) is off unless the user turned it on."""
     try:
-        with open(os.path.join(home or config.CLAUDE_HOME, "plugins", "known_marketplaces.json")) as f:
+        with open(os.path.join(home or config.CLAUDE_HOME, "plugins", "known_marketplaces.json"), encoding="utf-8") as f:
             m = json.load(f).get("mycenter")
     except Exception:
         return None
@@ -82,7 +82,7 @@ def channel(home=None, codex_home=None):
     the repository's default branch), or None when it comes from elsewhere or is not installed so. Claude Code's
     marketplace first, then Codex's (CX-18)."""
     try:
-        with open(os.path.join(home or config.CLAUDE_HOME, "plugins", "known_marketplaces.json")) as f:
+        with open(os.path.join(home or config.CLAUDE_HOME, "plugins", "known_marketplaces.json"), encoding="utf-8") as f:
             src = (json.load(f).get("mycenter") or {}).get("source") or {}
     except Exception:
         src = {}
@@ -134,7 +134,7 @@ def _gh_load():
     if not _gh["loaded"]:
         _gh["loaded"] = True
         try:
-            with open(_gh_file()) as f:
+            with config.read_open(_gh_file()) as f:
                 d = json.load(f)
             _gh.update(at=float(d.get("at") or 0), channel=d.get("channel"), version=d.get("version"))
         except Exception:
@@ -227,7 +227,7 @@ def info(root=ROOT, home=None):
 
 def _claude_has(home=None):
     try:
-        with open(os.path.join(home or config.CLAUDE_HOME, "plugins", "known_marketplaces.json")) as f:
+        with open(os.path.join(home or config.CLAUDE_HOME, "plugins", "known_marketplaces.json"), encoding="utf-8") as f:
             return "mycenter" in json.load(f)
     except Exception:
         return os.path.isdir(plugin_dir(home))

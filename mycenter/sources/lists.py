@@ -766,7 +766,7 @@ def slug(name):
 
 def _load():
     try:
-        with open(STATE_PATH) as f:
+        with cfgmod.read_open(STATE_PATH) as f:
             return json.load(f)
     except (OSError, ValueError):
         return {}

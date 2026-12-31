@@ -2840,6 +2840,11 @@ ARCH-17. **A page script declares; `main.js` starts (#743).** A script's top lev
         is setting up its data. The wiring sits in named functions (`wireSplits`, `wireHeader`, ...) its start calls. No script assigns another's
         variable (an imported name cannot be): it calls the owner's setter (`setCfg`, `setLang`, `setOpen`, ...).
         check_page reads the scripts with a tokenizer (`tests/jstok.js`).
+ARCH-18. **The board's files are UTF-8 on every system** (#770). No `open()` in text mode without an encoding (Windows
+        would use its code page, and a mark like ✅ in state.json would stop the write): the board's own files are
+        written by `config.private_open` (UTF-8 by itself) and read by `config.read_open`, which also reads an older
+        board's file in the Windows code page so nothing is lost; files of others (Claude's settings, plugin.json) are
+        opened as UTF-8. A test reads every module's `open()` calls.
 ARCH-16. **Each document has one job.** `docs/rules.md` says what the board does now, every rule tied to a test
         (`tests/test_spec.py`); `docs/architecture.md` describes how it is built and how data flows; Issues hold defects
         and work to do; `CLAUDE.md` says how to work on the code and points to these rules; `docs/ROADMAP.md` says what

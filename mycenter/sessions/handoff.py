@@ -22,7 +22,7 @@ def excerpts(path, key, name, recap, lang, limit=5, width=320):
     try:
         if not key:
             raise OSError("the whole session: no passages")
-        with open(path, errors="ignore") as f:
+        with open(path, errors="ignore", encoding="utf-8") as f:
             for line in f:
                 if key not in line:
                     continue
@@ -55,7 +55,7 @@ def start_dir(path, fallback=None):
     """Where the fork must run: the folder the session started in (claude --resume looks the session up by its project
     folder; the last folder it worked in may be another one, or gone)."""
     try:
-        with open(path, errors="ignore") as f:
+        with open(path, errors="ignore", encoding="utf-8") as f:
             for line in f:
                 if '"cwd"' in line:
                     try:

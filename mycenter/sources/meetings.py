@@ -22,7 +22,7 @@ _said = {"line": None}  # the last read summary written to the log (written agai
 
 def _saved():
     try:
-        with open(STATE_PATH) as f:
+        with cfgmod.read_open(STATE_PATH) as f:
             v = json.load(f).get("by_src")
         return v if isinstance(v, dict) else {}
     except (OSError, ValueError, AttributeError):

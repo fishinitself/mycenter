@@ -30,7 +30,7 @@ def _token():
     """CSRF token for POSTs; kept across restarts so an open page keeps working."""
     path = os.path.join(config.DATA, "token")
     try:
-        with open(path) as f:
+        with open(path, encoding="utf-8") as f:
             t = f.read().strip()
         if len(t) >= 32:
             return t
@@ -44,7 +44,7 @@ def _token():
 
 def _version():
     try:
-        with open(os.path.join(ROOT, ".claude-plugin", "plugin.json")) as f:
+        with open(os.path.join(ROOT, ".claude-plugin", "plugin.json"), encoding="utf-8") as f:
             return json.load(f)["version"]
     except Exception:
         return None
