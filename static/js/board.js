@@ -3,24 +3,23 @@ import Assignments from "./state/assignments.js";
 import Notifications from "./state/notifications.js";
 import Radar from "./state/radar.js";
 import {AGENT_NAMES, LANG, agentWords, t} from "./i18n.js";
-import {CFG} from "./cfg.js";
+import {CFG, CFGPROB, CFGVER, setCfgNews, setCfgProb, setCfgVer} from "./cfg.js";
 import {$, CHIP_MENU, ago, api, boardVersion, chipMenu, el, every, gi, icon, keepMenu, prRef, recapFresh, sesName,
-  sesTitle, sinceOf, toast, tsSec, waitsForMe} from "./util.js";
+  sesTitle, sinceOf, srcName, taskId, toast, tsSec, waitsForMe} from "./util.js";
 import {TREE, keepTree, saveTree, setTree, treeSig} from "./chips.js";
 import {CHAINS, OPEN, OPS, RECAPS, cardHeights, cardResize, goTo, keepOpen, liveCard, meWhy, nowText, opNode,
   opsCheck, opsPaint, saveOpen, setChains, setOpen, setRecaps} from "./sessions.js";
 import {CMD, RS_ACTIONS, RS_FLIGHT, actionOf, askDone, feedAsk, handedMark, inboxNeeds, isCmd, loadCal, loadFeeds,
   loadMail, loadPrs, loadSuggest, mailAsk, ownersIndex, prAsk, prShort, renderInbox, renderRecaps, rowHanded} from "./inbox.js";
-import {CFGPROB, CFGVER, setCfgNews, setCfgProb, setCfgVer, setLiveIds} from "./settings.js";
-import {taskId, taskRow} from "./dialogs.js";
+import {taskRow} from "./dialogs.js";
+import {FRONT, LAST, VIEW, setFront, setLast, setLiveIds, setViewName} from "./page.js";
 // re-render a card only when its data changed, so animations and expanded "+N TC" stay put
 const NODES = new Map();
-let VIEW = "board";  // PANE-7; startBoard takes the view index.html's first script painted (#760)  // PANE-7: two views, the Board and the Map
 function pickView(v) { setView(v === "map" && VIEW === "map" ? "board" : v); }  // CARD-21: the map's button again goes back to the Board
 function setView(v) {
   v = v === "map" ? "map" : "board";  // PANE-7: there are no other views
   if (v !== "board") BOARD_FILTER = "";
-  VIEW = v; cardResize();
+  setViewName(v); cardResize();
   document.documentElement.dataset.view = v;
   try { localStorage.setItem("mc.view", v); } catch (_) {}
   // drawn again from the state already here, in the same frame: no request to the server
@@ -634,8 +633,6 @@ function sky() {
   })();
   setTimeout(function nextSat() { if (on()) satellite(); setTimeout(nextSat, rnd(150, 360) * 1000); }, rnd(30, 120) * 1000);
 }
-let LAST = null, FRONT = {};
-function setFront(f) { FRONT = f; }  // G58: the terminal in front, set by its owner
 // CFG-14: what a change of the sources gave the user, from the board's own data: the Radar still checking, a source's
 // error, or what the Radar holds now by action ("Radar: Review 3 · My PRs 1"); nothing for a change of anything else
 const CC_SOURCES = /^(jira|bitbucket|github|gmail|exchange|ical|slack|teams|linear|teamcity|gitlab|gitea|jenkins|prs|mail|calendar|lists|questions|issues)\b/;
@@ -790,7 +787,6 @@ function pageBack(now = Date.now()) {
 // named, when the user asked. Its tip: each source, when it was read last, and whether that read failed.
 const CHECK = {at: 0, t0: 0, asked: false}, CHECK_MAX = 120000;
 let SOURCES = [];
-const srcName = s => t("src_" + s.name) === "src_" + s.name ? s.name : t("src_" + s.name);
 async function checkSources(asked = true) {
   if (CHECK.at && asked) return;  // one check at a time
   const r = await api("/api/refresh", {}).catch(x => { if (asked) toast(x.message); return null; });
@@ -846,12 +842,14 @@ function assignmentsFrom(list, now) {
   for (const [key, name] of r.say) toast(t(key, name));
   return r.changed;
 }
+// the cards built anew (the words changed), then drawn from the last state
+function rebuild() { NODES.clear(); return redraw(); }
 // the board drawn again from the last state, with no call to the server (what changed is on the page only)
 function redraw() { refresh.local = true; return refresh().finally(() => refresh.local = false); }
 async function refresh() {
   try {
     const d = LAST && refresh.local ? LAST : await stateGet();
-    LAST = d; FRONT = d.front || {};
+    setLast(d); setFront(d.front || {});
     setRecaps(new Map((d.recaps || []).map(x => [x.sid, x])));  // REC-5: the cards show them
     if (!refresh.local && assignmentsFrom(d.assignments)) { const tb = $("lTurn"); if (tb) tb.dataset.sig = ""; }  // ASG-6: before the rows are drawn
     if (!refresh.local) {
@@ -1087,7 +1085,7 @@ function wireSections() {
 
 // G58 (#735): what this script does once at the page's start, called by main.js once every module has run
 function startBoard() {
-  VIEW = document.documentElement.dataset.view === "map" ? "map" : "board";  // the one snapshot: what was painted
+  setViewName(document.documentElement.dataset.view === "map" ? "map" : "board");  // PANE-7; #760  // the one snapshot: what was painted
   readPanels();
   wireSplits(); wireLanguage(); wireViewSw(); wireNoteFocus(); wireAway(); wirePace(); wireFollow(); wireFrontPointer(); wireSections();
   sky();
@@ -1112,7 +1110,7 @@ function startBoard() {
   applyLayout();
   verCheck(); every(verCheck, 15000);
 }
-export {ARCH, ARCH_READ, ARCH_TOTAL, FRONT, LAST, MATCH, NODES, SEARCH, VIEW, applySections, archiveMore, askFirst,
-  checkSources, cutTo, fitViewSw, loadArchive, paceKick, paceLoop, paintViewBtns, pickView, qHit, qWords, redraw, refresh,
-  resetPanels, runSearch, sessHit, setArch, setFront, setPanelCount, setQBack, setSide, srcName, startBoard,
-  updBanner, updGet, updRestart, viewMenu, waitAsk};
+export {ARCH, ARCH_READ, ARCH_TOTAL, MATCH, NODES, SEARCH, applySections, archiveMore, askFirst, checkSources, cutTo,
+  fitViewSw, loadArchive, paceKick, paceLoop, paintViewBtns, pickView, qHit, qWords, rebuild, redraw, refresh, resetPanels,
+  runSearch, sessHit, setArch, setPanelCount, setQBack, setSide, startBoard, updBanner, updGet, updRestart, viewMenu,
+  waitAsk};

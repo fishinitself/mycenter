@@ -2,13 +2,13 @@ import {UP} from "./commands.js";
 import Assignments from "./state/assignments.js";
 import Radar from "./state/radar.js";
 import {LANG, t} from "./i18n.js";
-import {CFG} from "./cfg.js";
-import {$, CHIP_MENU, COLORS, actToast, ago, api, chipMenu, closeChipMenu, dotsBtn, el, every, gi, holdFocus, icon,
-  keepMenu, keyUrl, legendPick, menuRow, placeChipMenu, popMenu, prName, prRef, recapFresh, sesName, sesTitle, toast,
-  tsSec, waitsForMe} from "./util.js";
+import {CFG, CFGPROB} from "./cfg.js";
+import {$, CHIP_MENU, COLORS, actToast, ago, api, assignWord, chipMenu, closeChipMenu, dotsBtn, el, every, gi,
+  holdFocus, icon, keepMenu, keyUrl, legendPick, menuRow, placeChipMenu, popMenu, prName, prRef, recapFresh, sesName,
+  sesTitle, srcName, toast, tsSec, waitsForMe} from "./util.js";
 import {RECAPS, askInApp, goTo, inApp, opApi, openSession, openingMsg, recapMark, snoozeUntil, splitKey, splitPr} from "./sessions.js";
-import {FRONT, LAST, MATCH, SEARCH, qHit, qWords, sessHit, srcName} from "./board.js";
-import {CFGPROB} from "./settings.js";
+import {MATCH, SEARCH, qHit, qWords, sessHit} from "./board.js";
+import {FRONT, LAST} from "./page.js";
 
 // ---- pull requests ----
 function whoList(w) { return (w || []).join(", "); }
@@ -82,10 +82,6 @@ function askDone(r, sessions, sid) {
 }
 // ASG-6, ASG-21: the page's assignments live in their ES module (static/js/state/assignments.js); here, their words
 const rowHanded = k => Assignments.rowHanded(k);
-const ASSIGN_WORD = {queued: "asgQueued", delivered: "rsHanded", sent: "asgSent", copying: "asgCopying", copied: "asgCopied", working: "asgWorking", cancelled: "asgCancelled", failed: "asgFailed", unsure: "asgUnsure"};
-// ASG-8: done says how its turn ended: the session's mark of it, worded as the Board words a state
-const ASSIGN_DONE = {"👉": "asgDoneMe", "⏳": "asgDoneProc", "👥": "asgDoneOthers"};
-const assignWord = a => a.state === "done" ? (a.mark ? a.mark + " " : "") + t(ASSIGN_DONE[a.mark] || "asgDone") : t(ASSIGN_WORD[a.state]);
 const handedMark = (a, name) => el("span", {class: "rs-handed", text: assignWord(a), title: t("rsHandedTip", name)});
 try { localStorage.removeItem("mc.rsSent"); } catch (_) {}  // #693: the page's own marks of old
 async function prAsk(pr, cloneTo, sid, again, row) {  // sid: the session picked (W-1), "new", or none for the best one; again: RAD-2 review_again (W-3); row: ASG-1
@@ -1124,8 +1120,8 @@ function startInbox() {
     for (const event of ["mouseover", "mouseout", "focusin", "focusout"]) $(from).addEventListener(event, highlight);
   }
 }
-export {CMD, PREVIEW, RS_ACTIONS, RS_FLIGHT, actionOf, askDone, assignWord, boardPreview, catDot, cloneGo, dismiss,
-  feedAsk, feedsOn, handedMark, hhmm, hideRef, ibFeed, inboxNeeds, isCmd, liveOwner, loadCal, loadFeeds, loadMail,
-  loadPrs, loadSuggest, mD, mailAsk, mailWhen, objectOf, ownersIndex, prAsk, prCatLabel, prD, prFixes, prNewSession,
-  prReason, prRed, prSeen, prShort, pvHighlight, radarList, radarRows, renderInbox, renderPrs, renderRecaps,
-  rowHanded, rsGo, sessionWaits, showRef, startInbox, tailName, teamsWrite};
+export {CMD, PREVIEW, RS_ACTIONS, RS_FLIGHT, actionOf, askDone, boardPreview, catDot, cloneGo, dismiss, feedAsk,
+  feedsOn, handedMark, hhmm, hideRef, ibFeed, inboxNeeds, isCmd, liveOwner, loadCal, loadFeeds, loadMail, loadPrs,
+  loadSuggest, mD, mailAsk, mailWhen, objectOf, ownersIndex, prAsk, prCatLabel, prD, prFixes, prNewSession, prReason,
+  prRed, prSeen, prShort, pvHighlight, radarList, radarRows, renderInbox, renderPrs, renderRecaps, rowHanded, rsGo,
+  sessionWaits, showRef, startInbox, tailName, teamsWrite};

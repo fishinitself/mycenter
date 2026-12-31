@@ -2688,6 +2688,21 @@ try {
       .concat(!fresh.classList.contains("stale")).join();
   })()`, "a stale card");
   if (staleCard !== "true,true,true") errors.push("a stale card (AG-10, #766): " + staleCard);
+  // ARCH-19 (#745): the state's terminal in front reaches page.js (every view reads FRONT there); folding all cards
+  // builds them anew (rebuild: the cards' cache dropped), not only draws the old ones again
+  const layers = await ev(`(async () => {
+    const sg = stateGet, base = LAST;
+    try {
+      stateGet = async () => ({...base, front: {sid: "front-probe"}});
+      await refresh();
+      const front = FRONT.sid;
+      stateGet = sg; await refresh();
+      NODES.set("probe-card", {sig: "old", node: document.createElement("div")});  // a card built before
+      collapseAll(); await new Promise(r => setTimeout(r, 120));
+      return JSON.stringify([front, NODES.has("probe-card")]);
+    } finally { stateGet = sg; }
+  })()`, "the page's state and the cards built anew");
+  if (layers !== JSON.stringify(["front-probe", false])) errors.push("ARCH-19 (#745): the page's state / rebuild: " + layers);
   // ASG-23 (#772): the page says whether the clipboard took a hand-over's text: refused is not copied; Codex's text
   // waits in its app's input box (nothing to copy)
   const copyCheck = await ev(`(async () => {

@@ -4,7 +4,8 @@ import {BUILD_LOOK, CHIP_MENU, buildState, buildsState, colorOf, dotsBtn, el, gi
 import {branchChip, prChip, taskChip, titleOf} from "./chips.js";
 import {atPointer, cardMenu, goTo, since, stateOf} from "./sessions.js";
 import {feedAsk, feedsOn, liveOwner, objectOf, prFixes, prRed, sessionWaits} from "./inbox.js";
-import {FRONT, LAST, VIEW, askFirst, cutTo, redraw, waitAsk} from "./board.js";
+import {askFirst, cutTo, redraw, waitAsk} from "./board.js";
+import {FRONT, LAST, VIEW} from "./page.js";
 // ---- the map: the sessions as a tree, the focus open (CARD-21, CARD-22, CARD-26..CARD-32) ----
 // Every live session is a leaf of a tree (a root, a branch for each state; a branch the user folded keeps only the
 // leaves the focus needs, CARD-31); the session in focus (CARD-28) is open to

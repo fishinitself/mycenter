@@ -6,7 +6,8 @@ import {startUtil} from "./util.js";
 import {startSessions} from "./sessions.js";
 import {mapApply, mapSetFocus, mapView, startMap} from "./map.js";
 import {askDone, prNewSession, renderPrs, startInbox} from "./inbox.js";
-import {loadArchive, paceKick, paintViewBtns, pickView, redraw, refresh, setPanelCount, startBoard} from "./board.js";
+import {loadArchive, paceKick, paintViewBtns, pickView, rebuild, redraw, refresh, setPanelCount,
+  startBoard} from "./board.js";
 import {applyConfig, ccLaunch, openSettings, renderArchive, startSettings} from "./settings.js";
 import {handOver, openClose, openCreate, openPicker, renderPower, searchDone, startDialogs} from "./dialogs.js";
 import {openFind, startSearch} from "./search.js";
@@ -18,8 +19,8 @@ wireCommands({applyConfig: (...a) => applyConfig(...a), askDone: (...a) => askDo
   openClose: (...a) => openClose(...a), openCreate: (...a) => openCreate(...a), openFind: (...a) => openFind(...a),
   openPicker: (...a) => openPicker(...a), openSettings: (...a) => openSettings(...a),
   paceKick: (...a) => paceKick(...a), paintViewBtns: (...a) => paintViewBtns(...a),
-  pickView: (...a) => pickView(...a), prNewSession: (...a) => prNewSession(...a), redraw: (...a) => redraw(...a),
-  refresh: (...a) => refresh(...a), renderArchive: (...a) => renderArchive(...a),
+  pickView: (...a) => pickView(...a), prNewSession: (...a) => prNewSession(...a), rebuild: (...a) => rebuild(...a),
+  redraw: (...a) => redraw(...a), refresh: (...a) => refresh(...a), renderArchive: (...a) => renderArchive(...a),
   renderPower: (...a) => renderPower(...a), renderPrs: (...a) => renderPrs(...a),
   searchDone: (...a) => searchDone(...a), setPanelCount: (...a) => setPanelCount(...a)});
 startUtil(); startSessions(); startMap(); startInbox(); startBoard(); startSettings(); startDialogs(); startSearch(); startSummary();

@@ -1,12 +1,13 @@
 import Radar from "./state/radar.js";
 import {AGENT_NAMES, I18N, LANG, applyStatic, setLang, t} from "./i18n.js";
-import {CFG, setCfg} from "./cfg.js";
+import {CFG, setCfg, setCfgVer} from "./cfg.js";
 import {$, COLORS, api, el, gi, icon, toast, xBtn} from "./util.js";
 import {archCard, openLabels, placeLostText} from "./sessions.js";
 import {PREVIEW, boardPreview, loadCal, loadFeeds, loadMail, loadPrs, pvHighlight, renderPrs, tailName} from "./inbox.js";
 import {ARCH, ARCH_READ, ARCH_TOTAL, NODES, applySections, archiveMore, refresh, resetPanels, setArch, updBanner,
   updGet, updRestart} from "./board.js";
 import {applyTheme, homeShort, loadProjects, paintAgentSw, themeDoc, themePreview} from "./dialogs.js";
+import {LIVE_IDS} from "./page.js";
 // ---- settings window: edits ~/.mycenter/config.json; fields come from this schema ----
 const W = (key, label, type, extra = {}) => ({key, label, type, ...extra});
 // Sources the board reads, one row per instance in Settings → Sources. many: several instances (a list in the
@@ -143,11 +144,8 @@ const hostOf = u => (u || "").replace(/^https?:\/\//, "").replace(/\/.*$/, "");
 let LSOURCES = [];
 const LS_ON = new WeakMap();  // #478: a list's sources chosen in the settings window before their query is typed
 const listSourcesOf = it => LSOURCES.filter(s => it.match && s.asks.some(k => { const v = it.match[k]; return typeof v === "string" ? v.trim() : v; }));
-let SINFO = {}, TSOURCES = [], TSHOWS = {}, WSINFO = {}, ARULES = [], ASTATES = {}, SVER = null, SORIG = "", CFGCH = null, CFGVER = null, CFGPROB = [], SWORK = {}, SDEF = {}, STAB = "general", MROBOTS = [];
+let SINFO = {}, TSOURCES = [], TSHOWS = {}, WSINFO = {}, ARULES = [], ASTATES = {}, SVER = null, SORIG = "", SWORK = {}, SDEF = {}, STAB = "general", MROBOTS = [];
 // G58: what the board says of the config (its change, version, problems) and the open tab, set by their owner
-function setCfgNews(ch) { CFGCH = ch; }
-function setCfgVer(v) { CFGVER = v; }
-function setCfgProb(p) { CFGPROB = p; }
 function setSettingsTab(tb) { STAB = tb; }
 const clone = o => JSON.parse(JSON.stringify(o ?? null));
 function getP(o, path) { return path.split(".").reduce((a, k) => a == null ? undefined : a[k], o); }
@@ -1305,7 +1303,7 @@ async function saveSettings() {
   try {
     const r = await api("/api/settings", {config: cfg, base: SVER}); SVER = r.version;
     SSAVED = true; $("dSettings").close(); toast(t("setSaved"));
-    CFGVER = null; await applyConfig();  // the next state brings the new file mark
+    setCfgVer(null); await applyConfig();  // the next state brings the new file mark
   } catch (x) { toast(x.message); }
 }
 async function applyConfig() {  // the config changed (here, by Claude or in the file): language, theme, labels, data
@@ -1314,8 +1312,6 @@ async function applyConfig() {  // the config changed (here, by Claude or in the
   if (CFG.language && CFG.language !== LANG) { setLang(CFG.language); try { localStorage.setItem("mc.lang", LANG); } catch (_) {} }
   applyStatic(); NODES.clear(); refresh(); renderArchive(); renderPrs(); loadProjects(); setTimeout(loadPrs, 4000); setTimeout(loadCal, 4000); setTimeout(loadCal, 15000); setTimeout(loadMail, 4000); setTimeout(loadFeeds, 4000);
 }  // the sources poll at once on a change; a slow calendar gets a second look
-let LIVE_IDS = new Set();
-function setLiveIds(x) { LIVE_IDS = x; }
 function renderArchive() {
   setArch(ARCH.filter(e => !LIVE_IDS.has(e.id)));
   const more = ARCH_TOTAL > ARCH.length ? el("button", {class: "arch-more", text: t("archMore", Math.min(100, ARCH_TOTAL - ARCH.length)), onclick: archiveMore}) : null;
@@ -1343,5 +1339,4 @@ function startSettings() {
     else boardPreview(null);  // saved: the draft stays until the board places the items so itself (no flash of the old places)
   });
 }
-export {CFGPROB, CFGVER, LIVE_IDS, applyConfig, ccLaunch, openSettings, renderArchive, setCfgNews, setCfgProb,
-  setCfgVer, setLiveIds, startSettings};
+export {applyConfig, ccLaunch, openSettings, renderArchive, startSettings};

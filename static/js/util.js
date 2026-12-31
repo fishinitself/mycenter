@@ -522,9 +522,17 @@ function every(fn, ms) {
   addEventListener("visibilitychange", () => { if (!document.hidden) tick(); });
 }
 // #756: what this script does once at the page's start, called by main.js once every module has run
+// G61 (#745): small models the views share: a source's name, a task's id, the other agent, an assignment's word
+const srcName = s => t("src_" + s.name) === "src_" + s.name ? s.name : t("src_" + s.name);
+const taskId = i => (i.src || "jira") + ":" + i.key;  // a Linear key can look like a Jira one
+const otherAgent = a => ((CFG && CFG.agents_on) || ["claude"]).find(x => x !== (a || "claude")) || null;
+const ASSIGN_WORD = {queued: "asgQueued", delivered: "rsHanded", sent: "asgSent", copying: "asgCopying", copied: "asgCopied", working: "asgWorking", cancelled: "asgCancelled", failed: "asgFailed", unsure: "asgUnsure"};
+// ASG-8: done says how its turn ended: the session's mark of it, worded as the Board words a state
+const ASSIGN_DONE = {"👉": "asgDoneMe", "⏳": "asgDoneProc", "👥": "asgDoneOthers"};
+const assignWord = a => a.state === "done" ? (a.mark ? a.mark + " " : "") + t(ASSIGN_DONE[a.mark] || "asgDone") : t(ASSIGN_WORD[a.state]);
 function startUtil() { wireChipMenu(); }
-export {startUtil, $, BUILD_LOOK, CHIP_MENU, COLORS, PR_ST, actToast, ago, api, askText, boardVersion, buildsState,
-  buildState, carriedTree, chipMenu, chipWrap, closeChipMenu, colorOf, dotsBtn, el, every, gi, holdFocus, icon,
-  keepMenu, keyUrl, legendPick, link, md, menuRow, nodeOf, placeChipMenu, popMenu, prLabel, prName, prRef,
-  recapFresh, renameBtn, sesKey, sesName, sesParts, sesTitle, sinceOf, tcCounts, tcLabel, tcStyle, toast, tsSec,
-  waitsForMe, xBtn};
+export {startUtil, $, BUILD_LOOK, CHIP_MENU, COLORS, PR_ST, actToast, ago, api, askText, assignWord, boardVersion,
+  buildState, buildsState, carriedTree, chipMenu, chipWrap, closeChipMenu, colorOf, dotsBtn, el, every, gi,
+  holdFocus, icon, keepMenu, keyUrl, legendPick, link, md, menuRow, nodeOf, otherAgent, placeChipMenu, popMenu,
+  prLabel, prName, prRef, recapFresh, renameBtn, sesKey, sesName, sesParts, sesTitle, sinceOf, srcName, taskId,
+  tcCounts, tcLabel, tcStyle, toast, tsSec, waitsForMe, xBtn};

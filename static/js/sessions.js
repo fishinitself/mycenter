@@ -2,14 +2,11 @@ import {UP} from "./commands.js";
 import Assignments from "./state/assignments.js";
 import {AGENT_NAMES, LANG, agentWords, t} from "./i18n.js";
 import {CFG} from "./cfg.js";
-import {$, COLORS, ago, api, askText, carriedTree, chipMenu, closeChipMenu, colorOf, dotsBtn, el, gi, icon, keyUrl, md,
-  menuRow, prLabel, prName, recapFresh, renameBtn, sesKey, sesName, sesParts, sesTitle, sinceOf, toast,
-  tsSec} from "./util.js";
+import {$, COLORS, ago, api, askText, assignWord, carriedTree, chipMenu, closeChipMenu, colorOf, dotsBtn, el, gi, icon,
+  keyUrl, md, menuRow, otherAgent, prLabel, prName, recapFresh, renameBtn, sesKey, sesName, sesParts, sesTitle,
+  sinceOf, toast, tsSec} from "./util.js";
 import {objTree, sumLine} from "./chips.js";
-import {assignWord} from "./inbox.js";
-import {FRONT, LAST, NODES, VIEW} from "./board.js";
-import {LIVE_IDS} from "./settings.js";
-import {otherAgent} from "./dialogs.js";
+import {FRONT, LAST, LIVE_IDS, VIEW} from "./page.js";
 // ---- session properties ----
 function modelShort(m) { return (m || "").replace(/^claude-/, "").replace(/-(\d+)-(\d+)$/, " $1.$2").replace(/-(\d+)$/, " $1"); }
 function ctxWindow(m) {
@@ -277,7 +274,7 @@ function keepOpen(open, liveIds) { return new Set([...open].filter(k => k.includ
 function collapseAll() {
   OPEN = new Set([...OPEN].filter(k => k.startsWith("grp:"))); CHAINS = new Set(); cardResize();
   try { localStorage.setItem("mc.chains", "[]"); } catch (_) {}
-  saveOpen(); NODES.clear(); UP.redraw(); UP.renderArchive(); UP.renderPrs();
+  saveOpen(); UP.rebuild(); UP.renderArchive(); UP.renderPrs();
 }
 // CARD-17: an open card grows no taller than it opened while its session writes on: a longer answer scrolls inside the
 // card, it does not push the cards below; a shorter one makes the card shorter, so it never stands half empty. The

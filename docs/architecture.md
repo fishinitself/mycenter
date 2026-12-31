@@ -94,7 +94,8 @@ The packages are layers: `settings` at the bottom; `services`, `rules` and `sess
 
 | Script | What it holds |
 |---|---|
-| `cfg.js` | the board's config as the page has it (`CFG`, `setCfg`) |
+| `cfg.js` | the board's config as the page has it (`CFG`) and what the state says of its file (a change, its mark, its problems) |
+| `page.js` | the board as the page has it: the last state (`LAST`), the terminal in front, the view, the live sessions' ids |
 | `commands.js` | what a view asks of a view above it (`UP.refresh()`, `UP.openCreate()`), wired by `main.js` (ARCH-19) |
 | `i18n.js` | the texts (`I18N`, `t()`) |
 | `util.js` | the base: icons, menus, names, safe markdown, `api()`, small helpers; it imports no view (ARCH-19) |
