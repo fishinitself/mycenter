@@ -1102,7 +1102,7 @@ for (const f of modules) {
 }
 // ARCH-14: index.html loads one script from a file, the entry module main.js (beside it only its inline scripts: the
 // theme before the first paint, the token); main.js starts the page's scripts in this order, after every module ran
-const ORDER = ["cfg.js", "commands.js", "i18n.js", "util.js", "chips.js", "sessions.js", "map.js", "inbox.js", "board.js", "settings.js", "dialogs.js", "search.js", "summary.js", "main.js"];
+const ORDER = ["cfg.js", "commands.js", "page.js", "i18n.js", "util.js", "chips.js", "sessions.js", "map.js", "inbox.js", "board.js", "settings.js", "dialogs.js", "search.js", "summary.js", "main.js"];
 if ([...files].sort().join() !== [...ORDER].sort().join()) fail("ARCH-14: the page's scripts are " + files.join() + "; check_page's ORDER says " + ORDER.join());
 {
   const tags = [...html.matchAll(/<script\b([^>]*)>/g)].map(m => m[1]);
@@ -1116,16 +1116,10 @@ if ([...files].sort().join() !== [...ORDER].sort().join()) fail("ARCH-14: the pa
 // one above it through commands.js (UP.<verb>). UPWARD is what still goes up, name by name: it may only shrink (an
 // import up not in it, or one in it that is gone, fails); empty, no cycle is left.
 {
-  const BASE = {"cfg.js": [], "commands.js": [], "i18n.js": ["cfg.js"], "util.js": ["cfg.js", "i18n.js"]};  // and the state modules (ARCH-10)
+  const BASE = {"cfg.js": [], "commands.js": [], "page.js": [], "i18n.js": ["cfg.js"], "util.js": ["cfg.js", "i18n.js"]};  // and the state modules (ARCH-10)
   const LAYERS = ["sessions.js", "inbox.js", "chips.js", "board.js", "dialogs.js", "map.js", "search.js", "settings.js"];
-  const UPWARD = ["board.FRONT <- inbox", "board.FRONT <- sessions", "board.LAST <- inbox", "board.LAST <- sessions",
-    "board.MATCH <- inbox", "board.NODES <- sessions", "board.SEARCH <- inbox", "board.VIEW <- sessions",
-    "board.qHit <- inbox", "board.qWords <- inbox", "board.sessHit <- inbox", "board.srcName <- inbox",
-    "chips.objTree <- sessions", "chips.sumLine <- sessions", "dialogs.otherAgent <- sessions",
-    "dialogs.taskId <- board", "dialogs.taskRow <- board", "inbox.assignWord <- sessions",
-    "settings.CFGPROB <- board", "settings.CFGPROB <- inbox", "settings.CFGVER <- board",
-    "settings.LIVE_IDS <- sessions", "settings.setCfgNews <- board", "settings.setCfgProb <- board",
-    "settings.setCfgVer <- board", "settings.setLiveIds <- board"];
+  const UPWARD = ["board.MATCH <- inbox", "board.SEARCH <- inbox", "board.qHit <- inbox", "board.qWords <- inbox",
+    "board.sessHit <- inbox", "chips.objTree <- sessions", "chips.sumLine <- sessions", "dialogs.taskRow <- board"];
   const read = rel => fs.readFileSync(path.join(STATIC, "js", rel), "utf8");
   const importsOf = (rel, src) => [...src.matchAll(/^import\s[^;]*?\sfrom\s+"(\.[^"]+)";/gm)]
     .map(m => path.posix.normalize(path.posix.join(path.posix.dirname(rel), m[1])));

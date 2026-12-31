@@ -1,11 +1,12 @@
 import {UP} from "./commands.js";
 import {AGENT_NAMES, I18N, LANG, applyStatic, setLang, t} from "./i18n.js";
 import {CFG, setCfg} from "./cfg.js";
-import {$, COLORS, api, chipMenu, el, every, gi, icon, prLabel, sesName, toast} from "./util.js";
+import {$, COLORS, api, chipMenu, el, every, gi, icon, prLabel, sesName, taskId, toast} from "./util.js";
 import {PROPS, applyProps, askInApp, collapseAll, goTo, opApi, openLabels, openProps, openSession, openingMsg, queued} from "./sessions.js";
 import {cloneGo, hhmm, isCmd, loadCal, loadFeeds, loadMail, loadPrs, objectOf, renderPrs, teamsWrite} from "./inbox.js";
-import {FRONT, LAST, NODES, SEARCH, applySections, checkSources, fitViewSw, loadArchive, paceLoop, paintViewBtns,
-  pickView, qWords, redraw, refresh, runSearch, setFront, setQBack, setSide, viewMenu} from "./board.js";
+import {NODES, SEARCH, applySections, checkSources, fitViewSw, loadArchive, paceLoop, paintViewBtns, pickView, qWords,
+  redraw, refresh, runSearch, setQBack, setSide, viewMenu} from "./board.js";
+import {FRONT, LAST, setFront} from "./page.js";
 
 // dialogs
 function wireClose() { document.querySelectorAll("[data-close]").forEach(b => b.onclick = () => b.closest("dialog").close()); }
@@ -17,7 +18,6 @@ async function loadProjects() {
 const openBlank = () => { $("nCwd").value = ""; $("nName").value = ""; $("nPrompt").value = ""; $("nPlace").checked = true; $("nGo").dataset.key = ""; $("nGo").dataset.agent = ""; newSum(); $("dNew").showModal(); };
 // AG-8 (#431): hand a session to another agent: a new session of that agent in the same folder, with a text the user
 // edits first (what it was about, where it stopped, its history's file); nothing goes until "Start"
-const otherAgent = a => ((CFG && CFG.agents_on) || ["claude"]).find(x => x !== (a || "claude")) || null;
 function handOver(s, to) {
   const e = s.entry || s, from = AGENT_NAMES[s.agent || e.agent] || "Claude", name = sesName(s);
   const lines = [t("hoIntro", from, name), "",
@@ -123,7 +123,6 @@ function startTask(it) {  // a GitHub or Linear task: the board finds its folder
     toast(openingMsg());
   }).catch(x => toast(x.message));
 }
-const taskId = i => (i.src || "jira") + ":" + i.key;  // a Linear key can look like a Jira one
 function groupTitle(g) {  // a group without its own title: what it shows, and where
   const a = g.auto || {};
   const what = a.show === "sprint" ? (a.source === "linear" ? t("tshow_cycle") : a.source === "github" ? (a.sprint && a.sprint !== "—" ? a.sprint : t("tshow_iteration", "—")) : t("tshow_sprint", a.sprint || "—")) : t("tshow_" + (a.show || "mine"));
@@ -459,5 +458,5 @@ function startDialogs() {
   })();
   every(loadArchive, 60000);  // SPD-6 (paceLoop: once the modules have run, above)
 }
-export {applyTheme, handOver, homeShort, loadProjects, openClose, openCreate, openPicker, otherAgent, paintAgentSw,
-  renderPower, searchDone, startDialogs, taskId, taskRow, themeDoc, themePreview};
+export {applyTheme, handOver, homeShort, loadProjects, openClose, openCreate, openPicker, paintAgentSw, renderPower,
+  searchDone, startDialogs, taskRow, themeDoc, themePreview};

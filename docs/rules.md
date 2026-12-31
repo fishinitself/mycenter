@@ -2856,8 +2856,8 @@ ARCH-18. **The board's files are UTF-8 on every system** (#770). No `open()` in 
         written by `config.private_open` (UTF-8 by itself) and read by `config.read_open`, which also reads an older
         board's file in the Windows code page so nothing is lost; files of others (Claude's settings, plugin.json) are
         opened as UTF-8. A test reads every module's `open()` calls.
-ARCH-19. **The page stands in layers** (#745). The base imports no view: `cfg.js` (the config as the page has it) and
-        `commands.js` import nothing, `i18n.js` only `cfg.js`, `util.js` only those and the state modules; so the base
+ARCH-19. **The page stands in layers** (#745). The base imports no view: `cfg.js` (the config as the page has it), `page.js`
+        (the last state, the terminal in front, the view, the live sessions) and `commands.js` import nothing, `i18n.js` only `cfg.js`, `util.js` only those and the state modules; so the base
         can be read and tested alone, and a change in a view never reaches it. The views stand in an order, lowest
         first: sessions, inbox, chips, board, dialogs, map, search, settings. A view imports from those below it; to
         draw, open or load what a view above it owns, it asks through `commands.js` (`UP.refresh()`, `UP.openCreate()`):
