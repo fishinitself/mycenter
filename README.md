@@ -106,6 +106,7 @@ What is sent where, exactly: [security in the guide](docs/guide.md#security) and
 - [Every setting](docs/configuration.md).
 - [The rules the board follows](docs/rules.md): the spec its tests check.
 - [What changed in each release](CHANGELOG.md), and [how a release is made](docs/releasing.md).
+- [What comes next](docs/ROADMAP.md).
 
 ## License
 

@@ -231,3 +231,25 @@ Read `node.hidden` at startup and listen for `panelchange` on the node.
 Limit display-only work to visible panels. Keep background work such as recording elapsed time
 independent of panel visibility. Call `setPanelCount(id, count)` only for actionable counts.
 The shell stores panel IDs and layout preferences locally. Each feature owns its data and lifecycle.
+
+## What the Claude app allows (checked 2026-11-20, Claude Code 2.1.329, Claude desktop 5.11492.5, macOS)
+
+The `claude://` links and the app's session files are undocumented and may change.
+
+| Check | Result |
+|---|---|
+| Hooks in a desktop-app session | ✅ SessionStart, UserPromptSubmit and Stop fire; `CLAUDE_CODE_ENTRYPOINT=claude-desktop` (`cli` in a terminal). Notification not tried yet. A plugin's SessionStart hook fires too, outside the session's sandbox (it writes `~/.mycenter`); a plugin command's `!` lines run inside it |
+| The board in the app's built-in browser | ✅ works; its `claude://` links open sessions from there |
+| `claude agents --json` | ✅ lists every live session (terminal, app, background): pid, cwd, sessionId, name, status; works without a terminal. Fields are optional: at least one entry came without `status`. Same fields as `~/.claude/sessions`; answers in about 0.3 s |
+| `claude://code/continue?session=local_<id>` | ✅ opens that session in the app. A Claude Code session id is refused: the app has its own `local_…` ids |
+| `claude://code/new?folder=<dir>&q=<text>` | ✅ new session in that folder with the text in the input; the user presses Enter (the link cannot send it; other params: `environment`, `runner_pool`) |
+| `claude://resume?session=<cli id>` | ✅ imports a closed terminal session into the app as `local_<cli id>` and opens it |
+| `claude://code/needs-input` | ✅ opens the app's list of sessions waiting for the user |
+| App session records | `~/Library/Application Support/Claude/claude-code-sessions/<account>/<org>/local_*.json`: `cliSessionId` and `lastAssistantCliSessionId` (the CLI id may change inside one app session), title, model, effort, archived, `postTurnSummary` (status, what is needed from the user). Undocumented; they also hold MCP config and prompt snapshots, so only the needed fields are read and none of it is passed through the API |
+| An app session waiting for the user | ✅ the registry (and `claude agents --json`) has `status: waiting` with `waitingFor: "permission prompt"` or `"input needed"` (AskUserQuestion) within 1–3 s, as for a terminal session; the board already puts it under "waits for me". The app record's `postTurnSummary` is empty while it waits and is filled after the turn (`status_category: completed`). In the app's `auto` permission mode no permission is asked |
+| Close a session or type into it from outside | ❌ no way found for app sessions |
+| Archive in the app | the session's process stops, its registry file goes, the transcript stays: the board sees a closed session, as after `/exit` |
+| Delete in the app | the transcript in `~/.claude/projects` is deleted too (a `<id>.desktop-released.json` marker with `reason: delete` is left), even for a session started in a terminal |
+
+The `claude://` links and the app's session files are undocumented and may change. All of it goes into one
+module, checked against the app version, with a plain-text fallback ("open session X in the app").
