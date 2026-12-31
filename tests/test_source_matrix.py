@@ -126,7 +126,6 @@ class BitbucketLists(unittest.TestCase):
                                  ("/rest/api/1.0/projects/PAY/repos/pay%20api/pull-requests?filterText=a+b", 5)])
 
     def test_on_the_recorded_bitbucket(self):  # DEMO-12: the real Bitbucket's answer (8.19), as the list reads it
-        from mycenter.services import connections
         from mycenter.services.kinds import base as kbase, bitbucket as kbitbucket
         base = os.path.join(ROOT, "tests", "recorded", "bitbucket")
         by = {}
@@ -151,8 +150,7 @@ class BitbucketLists(unittest.TestCase):
         self.assertTrue(any(i["comments"] for i in got), "Bitbucket's count of comments")
 
     def test_not_connected_is_the_lists_error(self):  # SRC-10: the source's own error
-        from mycenter.services import connections
-        from mycenter.services.kinds import base as kbase, bitbucket as kbitbucket
+        from mycenter.services.kinds import bitbucket as kbitbucket
         with mock.patch.object(kbitbucket.Bitbucket, "conf", lambda _self: None), self.assertRaises(RuntimeError):
             lists.bitbucket({"title": "x", "match": {"bitbucket": "role=AUTHOR"}})
         self.assertEqual(lists.bitbucket({"title": "x", "match": {"jira": "a"}}), [])

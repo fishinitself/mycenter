@@ -1146,7 +1146,7 @@ def record_github_objects(sc, check):
     from unittest import mock
     from mycenter.rules import turn
     from mycenter.services import connections
-    from mycenter.services.kinds import base as kbase, bitbucket as kbitbucket, gitea as kgitea, github as kgithub
+    from mycenter.services.kinds import github as kgithub
     from mycenter.sessions import links
     from mycenter.sources import choices, ghprojects, issues, objects, prs
     n, project_no = gho_world(sc)
@@ -1319,7 +1319,7 @@ def record_bitbucket(sc, pw, check):
     from unittest import mock
     from mycenter.rules import turn
     from mycenter.services import connections
-    from mycenter.services.kinds import base as kbase, bitbucket as kbitbucket, gitea as kgitea, github as kgithub
+    from mycenter.services.kinds import base as kbase, bitbucket as kbitbucket
     from mycenter.sessions import links
     from mycenter.sources import objects, prs
     conf = {"url": BB_BASE, "user": "you", "password": pw["you"]}
@@ -1517,7 +1517,7 @@ def jr_board(text):
 def record_jira(sc, pw, board, keys, check):
     from unittest import mock
     from mycenter.services import connections
-    from mycenter.services.kinds import base as kbase, bitbucket as kbitbucket, gitea as kgitea, github as kgithub
+    from mycenter.services.kinds import base as kbase
     from mycenter.settings import config as cfgmod
     from mycenter.sources import choices, lists, tasks
     inst = {"url": JR_BASE, "user": "you", "password": pw["you"]}
@@ -1723,7 +1723,7 @@ def jc_keep(x):
 def jira_cloud(check):
     from unittest import mock
     from mycenter.services import connections
-    from mycenter.services.kinds import base as kbase, bitbucket as kbitbucket, gitea as kgitea, github as kgithub
+    from mycenter.services.kinds import base as kbase
     from mycenter.settings import config as cfgmod
     from mycenter.sources import choices, lists, tasks
     with open(os.path.join(ROOT, "demo", "scenario.json"), encoding="utf-8") as f:
@@ -1788,7 +1788,6 @@ BB11_IMG, BB11_OUT = "docker.io/atlassian/bitbucket:11", os.path.join(ROOT, "tes
 def bitbucket_11(keep):
     from unittest import mock
     from mycenter.services import connections
-    from mycenter.services.kinds import base as kbase, bitbucket as kbitbucket, gitea as kgitea, github as kgithub
     admin_pw = hashlib.sha1(os.urandom(16)).hexdigest()
     bb_down()
     try:
@@ -1957,7 +1956,6 @@ def gt_actions(sc, admin, pw):
 def record_gitea_ci(sc, token, failed, check):
     """DEMO-12: the requests the board sends for Gitea Actions (demo.gt_ci_requests), on the real Gitea."""
     from mycenter.services import connections
-    from mycenter.services.kinds import base as kbase, bitbucket as kbitbucket, gitea as kgitea, github as kgithub
     conf = {"url": GT_BASE, "token": token}
     jobs = gt_call(token, f"/api/v1/repos/{sc['gitea']['actions']['repo']}/actions/runs/{failed}/jobs")["jobs"]
     job = next(j["id"] for j in jobs if j.get("conclusion") == "failure")
@@ -2032,7 +2030,7 @@ def record_gitea(sc, token, check):
     from unittest import mock
     from mycenter.rules import turn
     from mycenter.services import connections
-    from mycenter.services.kinds import base as kbase, bitbucket as kbitbucket, gitea as kgitea, github as kgithub
+    from mycenter.services.kinds import gitea as kgitea
     from mycenter.sessions import links
     from mycenter.settings import config as cfgmod
     from mycenter.sources import objects, prs

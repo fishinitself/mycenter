@@ -139,7 +139,6 @@ def feed_items(sc, answer):
     from unittest import mock
     from mycenter.rules import builds as rules
     from mycenter.services import connections
-    from mycenter.services.kinds import base as kbase, bitbucket as kbitbucket, gitea as kgitea, github as kgithub
     from mycenter.sources import builds
     from mycenter.sources.ci import teamcity
     conn = {"url": "http://localhost:8111"}
@@ -204,7 +203,6 @@ def gh_items(sc, answer):
     from unittest import mock
     from mycenter.rules import builds as rules
     from mycenter.services import connections
-    from mycenter.services.kinds import base as kbase, bitbucket as kbitbucket, gitea as kgitea, github as kgithub
     from mycenter.sources import builds
     from mycenter.sources.ci import github
     with mock.patch.object(connections.github, "rest", lambda path, jq=None, timeout=60, conf=None: answer(path)), \
@@ -243,7 +241,6 @@ class GitHubActions(unittest.TestCase):
     def test_fix_it_reads_what_failed_in_the_recordings(self):  # CI-11
         from unittest import mock
         from mycenter.services import connections
-        from mycenter.services.kinds import base as kbase, bitbucket as kbitbucket, gitea as kgitea, github as kgithub
         from mycenter.sources.ci import github
         fix = {r["request"]: r["answer"] for _, r in self.recs if r["use"] == "fix"}
 
@@ -325,7 +322,6 @@ def gl_items(sc, answer):
     from unittest import mock
     from mycenter.rules import builds as rules
     from mycenter.services import connections
-    from mycenter.services.kinds import base as kbase, bitbucket as kbitbucket, gitea as kgitea, github as kgithub
     from mycenter.sources import builds
     from mycenter.sources.ci import gitlab
     with mock.patch.object(connections.gitlab, "get", lambda conf, path, timeout=30: answer(path)):
@@ -375,7 +371,6 @@ class GitLabCI(unittest.TestCase):
     def test_fix_it_reads_what_failed_in_the_recordings(self):  # CI-11
         from unittest import mock
         from mycenter.services import connections
-        from mycenter.services.kinds import base as kbase, bitbucket as kbitbucket, gitea as kgitea, github as kgithub
         from mycenter.sources.ci import gitlab
         with mock.patch.object(connections.gitlab, "get", lambda conf, path, timeout=30: self.answer(path)), \
                 mock.patch.object(connections.gitlab, "text", lambda conf, path, timeout=30: self.answer(path)):
@@ -427,7 +422,6 @@ class GitLabCI(unittest.TestCase):
         from unittest import mock
         from mycenter.rules import turn
         from mycenter.services import connections
-        from mycenter.services.kinds import base as kbase, bitbucket as kbitbucket, gitea as kgitea, github as kgithub
         from mycenter.sources import prs
         by = dict(self.by)
         get = lambda conf, path, timeout=30: by.get(self.mr_key(path)) if self.mr_key(path) in by else self.answer(path)
@@ -460,7 +454,6 @@ class GitLabCI(unittest.TestCase):
     def test_a_list_on_the_recordings_and_the_demo_in_their_shape(self):  # #214: a list's issues and an issue's notes
         from unittest import mock
         from mycenter.services import connections
-        from mycenter.services.kinds import base as kbase, bitbucket as kbitbucket, gitea as kgitea, github as kgithub
         from mycenter.settings import config as cfgmod
         from mycenter.sources import lists
         asked = demo.gl_list_requests(self.sc)
@@ -513,7 +506,6 @@ def jk_items(sc, get, url="http://localhost:8080"):
     from unittest import mock
     from mycenter.rules import builds as rules
     from mycenter.services import connections
-    from mycenter.services.kinds import base as kbase, bitbucket as kbitbucket, gitea as kgitea, github as kgithub
     from mycenter.sources import builds
     from mycenter.sources.ci import jenkins as jk
     conn = {"url": url, "user": "you", "token": "$T", "jobs": sorted(sc["jenkins"]["jobs"])}
@@ -559,7 +551,6 @@ class JenkinsCI(unittest.TestCase):
     def test_fix_it_reads_what_failed_in_the_recordings(self):  # CI-11
         from unittest import mock
         from mycenter.services import connections
-        from mycenter.services.kinds import base as kbase, bitbucket as kbitbucket, gitea as kgitea, github as kgithub
         from mycenter.sources.ci import jenkins as jk
         log = self.by[next(r for r in self.by if r.startswith("{failed}logText/"))]
         with mock.patch.object(connections.jenkins, "get", lambda conf, path, timeout=30: self.answer(path)), \
@@ -626,8 +617,7 @@ class BitbucketServer(unittest.TestCase):
 
     def replay(self):
         from unittest import mock
-        from mycenter.services import connections
-        from mycenter.services.kinds import base as kbase, bitbucket as kbitbucket, gitea as kgitea, github as kgithub
+        from mycenter.services.kinds import base as kbase, bitbucket as kbitbucket
 
         def rest(conf, path, timeout=30):
             self.assertIn(path, self.by, "a request the board sends that has no recording: bin/record.py bitbucket")
@@ -724,8 +714,7 @@ class Gitea(unittest.TestCase):
 
     def replay(self):
         from unittest import mock
-        from mycenter.services import connections
-        from mycenter.services.kinds import base as kbase, bitbucket as kbitbucket, gitea as kgitea, github as kgithub
+        from mycenter.services.kinds import gitea as kgitea
         from mycenter.settings import config as cfgmod
 
         def get(_self, conf, path, timeout=30):
@@ -767,7 +756,6 @@ class Gitea(unittest.TestCase):
         import time as _t
         from mycenter.board import demo_mock
         from mycenter.services import connections
-        from mycenter.services.kinds import base as kbase, bitbucket as kbitbucket, gitea as kgitea, github as kgithub
         sc = scenario()
         w = demo_mock.World(sc, _t.time(), "http://127.0.0.1:1")
         real: dict = {}
@@ -807,7 +795,6 @@ def gt_ci_items(sc, answer):
     from unittest import mock
     from mycenter.rules import builds as rules
     from mycenter.services import connections
-    from mycenter.services.kinds import base as kbase, bitbucket as kbitbucket, gitea as kgitea, github as kgithub
     from mycenter.sources import builds
     from mycenter.sources.ci import gitea
     live = demo.gt_live_repos(sc)
@@ -849,7 +836,6 @@ class GiteaActions(unittest.TestCase):
     def test_fix_it_reads_what_failed_in_the_recordings(self):  # CI-11
         from unittest import mock
         from mycenter.services import connections
-        from mycenter.services.kinds import base as kbase, bitbucket as kbitbucket, gitea as kgitea, github as kgithub
         from mycenter.sources.ci import gitea
         with mock.patch.object(connections.gitea, "get", lambda conf, path, timeout=30: self.answer(path)), \
                 mock.patch.object(connections.gitea, "call", lambda conf, path, timeout=30: self.answer(path)):
@@ -902,8 +888,7 @@ class JiraDataCenter(unittest.TestCase):
 
     def replay(self):
         from unittest import mock
-        from mycenter.services import connections
-        from mycenter.services.kinds import base as kbase, bitbucket as kbitbucket, gitea as kgitea, github as kgithub
+        from mycenter.services.kinds import base as kbase
         from mycenter.settings import config as cfgmod
 
         def rest(conf, path, timeout=30):
@@ -1143,8 +1128,7 @@ class JiraCloud(unittest.TestCase):
 
     def replay(self):
         from unittest import mock
-        from mycenter.services import connections
-        from mycenter.services.kinds import base as kbase, bitbucket as kbitbucket, gitea as kgitea, github as kgithub
+        from mycenter.services.kinds import base as kbase
         from mycenter.settings import config as cfgmod
 
         def rest(conf, path, timeout=30):
@@ -1155,7 +1139,6 @@ class JiraCloud(unittest.TestCase):
 
     def test_the_cloud_path(self):
         from mycenter.services import connections
-        from mycenter.services.kinds import base as kbase, bitbucket as kbitbucket, gitea as kgitea, github as kgithub
         from mycenter.sources import choices, lists, tasks
         self.assertTrue(connections.jira.cloud(self.INST))
         self.assertFalse([r for r in self.by if r.startswith("/rest/api/2/search")], "Cloud searches through /rest/api/3/search/jql")
@@ -1209,7 +1192,6 @@ class Bitbucket11(unittest.TestCase):
         import urllib.error  # noqa: F401  the replay raises it
         from unittest import mock
         from mycenter.services import connections
-        from mycenter.services.kinds import base as kbase, bitbucket as kbitbucket, gitea as kgitea, github as kgithub
         with self.replay(), mock.patch.dict(os.environ, {"BB_TOKEN": "recorded"}):
             ok = connections.bitbucket.test({"url": "http://localhost:7990", "token": "$BB_TOKEN"})
             no = connections.bitbucket.test({"url": "http://localhost:7990", "user": "admin", "password": "recorded"})
@@ -1232,8 +1214,7 @@ class GitHubObjects(unittest.TestCase):
 
     def replay(self):
         from unittest import mock
-        from mycenter.services import connections
-        from mycenter.services.kinds import base as kbase, bitbucket as kbitbucket, gitea as kgitea, github as kgithub
+        from mycenter.services.kinds import github as kgithub
 
         def run(_self, args, timeout=60, conf=None):
             key = json.dumps(list(args))

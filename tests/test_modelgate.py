@@ -127,7 +127,6 @@ class NoProjectSettings(unittest.TestCase):
     """SEC-16 (#246): every background call to the model runs without the user's or the project's settings."""
 
     def test_the_handoff_fork_has_no_settings(self):
-        from mycenter.services import connections
         from mycenter.sessions import handoff
         seen = []
         def run(cmd, **kw):

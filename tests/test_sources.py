@@ -70,7 +70,6 @@ class JiraVariants(unittest.TestCase):
 
     def test_mention_and_search(self):
         from mycenter.services import connections
-        from mycenter.services.kinds import base as kbase, exchange as kexchange
         j = connections.jira
         server, cloud = {"url": "https://jira.example.com"}, {"url": "https://acme.atlassian.net"}
         self.assertEqual((j.mention(server, "ann"), j.mention(cloud, "5b10")), ("[~ann]", "[~accountid:5b10]"))
@@ -87,7 +86,6 @@ class Registry(unittest.TestCase):
 
     def test_kinds(self):
         from mycenter.services import connections
-        from mycenter.services.kinds import base as kbase, exchange as kexchange
         self.assertEqual(set(connections.KINDS), KINDS)
         for kind, c in connections.KINDS.items():
             self.assertEqual(c.kind, kind)
@@ -108,7 +106,6 @@ class Registry(unittest.TestCase):
     def test_settings_check_goes_through_the_connection(self):
         from mycenter.board import configure
         from mycenter.services import connections
-        from mycenter.services.kinds import base as kbase, exchange as kexchange
         for kind in KINDS:
             with mock.patch.object(connections.KINDS[kind], "test", return_value={"ok": False, "detail": "mocked " + kind}):
                 self.assertEqual(configure._settings_test(kind, {}), {"ok": False, "detail": "mocked " + kind})
@@ -116,7 +113,6 @@ class Registry(unittest.TestCase):
     def test_a_failing_check_is_an_answer(self):
         """SRC-10: an error of a source is its own: the check reports it, nothing is raised."""
         from mycenter.services import connections
-        from mycenter.services.kinds import base as kbase, exchange as kexchange
         r = connections.KINDS["jira"].test({"url": "http://127.0.0.1:9", "user": "u", "password": "p"})
         self.assertFalse(r["ok"])
         self.assertTrue(r["detail"])
@@ -127,16 +123,14 @@ class Interfaces(unittest.TestCase):
     """ARCH-4: a kind that leaves out a method of its base cannot be made (the bases are abc.ABC)."""
 
     def test_a_kind_without_its_methods_cannot_be_made(self):
-        from mycenter.services import connections
-        from mycenter.services.kinds import base as kbase, exchange as kexchange
+        from mycenter.services.kinds import base as kbase
         from mycenter.sources import mailboxes, objects
         for base in (kbase.Connection, mailboxes.Box, objects.IssueSource):
             with self.subTest(base=base.__name__), self.assertRaises(TypeError):
                 type("Half", (base,), {})({}) if base is mailboxes.Box else type("Half", (base,), {})()
 
     def test_the_exchange_box_reaches_its_connection(self):  # a keyword the connection does not take broke Exchange mail
-        from mycenter.services import connections
-        from mycenter.services.kinds import base as kbase, exchange as kexchange
+        from mycenter.services.kinds import exchange as kexchange
         from mycenter.sources import mailboxes
         conf = {"url": "https://mail.example.com/EWS/Exchange.asmx"}
         with mock.patch.object(kexchange.Exchange, "call", autospec=True, return_value="<ok/>") as call:

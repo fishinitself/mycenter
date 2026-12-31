@@ -166,7 +166,6 @@ def teams_message(me, args):
     is told whom it matched. Then TEAMS-6's way: the system's dialog names the person and shows the text."""
     from mycenter.agents import textgate
     from mycenter.board import teamssend
-    from mycenter.services import connections
     from mycenter.services.kinds.teams import TeamsError
     from mycenter.settings import i18n
     if not me:

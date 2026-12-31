@@ -103,7 +103,6 @@ def record(home):
 def thread_list():
     """The shape of one thread in thread/list, from a real codex on a Codex home made here and thrown away."""
     sys.path.insert(0, ROOT)
-    from mycenter.services import connections
     from mycenter.services.kinds import codex as kcodex
     home, tid = tempfile.mkdtemp(prefix="codex-home-"), "0199aaaa-bbbb-7ccc-8ddd-eeeeeeeeeeee"
     was = {k: v for k, v in os.environ.items() if k.startswith("CODEX_")}
