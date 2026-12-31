@@ -147,15 +147,32 @@ function eagerRefs(src, names) {
       if (v === "(" || v === "[" || v === "{") d++; else if (v === ")" || v === "]" || v === "}") d--;
     }
   }
+  // #760: a callback an array method calls at once (list.forEach(x => …), .map, .filter, …): its body runs now too
+  const nowParen = new Set(), nowArrow = new Set(), SYNC = /^(forEach|map|filter|some|every|find|findIndex|findLast|flatMap|reduce|reduceRight|sort)$/;
+  for (let k = 1; k < ts.length - 1; k++) {
+    if (!(ts[k].t === "id" && SYNC.test(ts[k].v) && ts[k - 1].t === "punct" && (ts[k - 1].v === "." || ts[k - 1].v === "?.") && ts[k + 1].t === "punct" && ts[k + 1].v === "(")) continue;
+    const j = close(k + 1);
+    for (let m = k + 2, d = 0; m < j; m++) {
+      const v = ts[m].t === "punct" ? ts[m].v : null;
+      if (!d) {  // an argument that is a function: (a, b) => …, a => …, function (…) { … }
+        let arrow = -1;
+        if (v === "(" && ts[close(m) + 1] && ts[close(m) + 1].v === "=>") { nowParen.add(m); arrow = close(m) + 1; }
+        else if (ts[m].t === "id" && ts[m + 1] && ts[m + 1].v === "=>") arrow = m + 1;
+        else if (ts[m].t === "id" && ts[m].v === "function") { const q = ts.findIndex((y, i) => i > m && y.v === "("); nowParen.add(q); if (ts[close(q) + 1] && ts[close(q) + 1].v === "{") now.add(close(q) + 1); }
+        if (arrow >= 0) { nowArrow.add(arrow); if (ts[arrow + 1] && ts[arrow + 1].v === "{") now.add(arrow + 1); }
+      }
+      if (v === "(" || v === "[" || v === "{") d++; else if (v === ")" || v === "]" || v === "}") d--;
+    }
+  }
   for (let k = 0; k < ts.length; k++) {
     const x = ts[k];
     if (x.t === "punct" && x.v === "{" && isFnBody(k) && !now.has(k)) { k = close(k); continue; }
-    if (x.t === "punct" && x.v === "(") {  // a function's parameters (their defaults run at the call): skipped with its body
+    if (x.t === "punct" && x.v === "(" && !nowParen.has(k)) {  // a function's parameters (their defaults run at the call): skipped with its body
       const j = close(k), after = ts[j + 1];
       if (after && after.t === "punct" && after.v === "=>") { k = j; continue; }
       if (after && after.t === "punct" && after.v === "{" && isFnBody(j + 1) && !now.has(j + 1)) { k = close(j + 1); continue; }
     }
-    if (x.t === "punct" && x.v === "=>" && !(ts[k + 1].t === "punct" && ts[k + 1].v === "{")) {  // a concise body: to its end
+    if (x.t === "punct" && x.v === "=>" && !nowArrow.has(k) && !(ts[k + 1].t === "punct" && ts[k + 1].v === "{")) {  // a concise body: to its end
       let d = 0;
       for (k++; k < ts.length; k++) {
         const v = ts[k].t === "punct" ? ts[k].v : null;
@@ -339,6 +356,15 @@ function refs(src) {
     if (!P(ts[j + 1], "=") || P(ts[j + 2], ">")) continue;
     if (P(x, "{") && !(P(p, "(") || P(p, ",") || P(p, "=") || P(p, "["))) continue;  // a block, not an object
     for (const m of pattern(k + 1, j - 1)) if (!binding.has(m)) written.add(m);
+  }
+  // and a loop's own target with no declaration: for (x of …), for ({a, b} of …), for ([a] in …) (#760)
+  const ofIn = x => x && x.t === "id" && (x.v === "of" || x.v === "in");
+  for (let k = 0; k < ts.length - 2; k++) {
+    if (!(ts[k].t === "id" && ts[k].v === "for" && P(ts[k + 1], "("))) continue;
+    const x = ts[k + 2];
+    if (x.t === "id" && !KEYWORD.test(x.v) && ofIn(ts[k + 3])) written.add(k + 2);
+    else if ((P(x, "{") || P(x, "[")) && ofIn(ts[close(k + 2) + 1]))
+      for (const m of pattern(k + 3, close(k + 2) - 1)) if (!binding.has(m)) written.add(m);
   }
   const out = [];
   for (let k = 0; k < ts.length; k++) {

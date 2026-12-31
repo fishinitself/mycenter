@@ -2803,25 +2803,26 @@ ARCH-12. **One owner per subject on the page.** The server's field of a subject 
 ARCH-13. **The page has no globals of its own** (G58, #746). Every page script is a native ES module: it imports
         exactly the names it uses from the script that declares them, with `import {a, b} from "./x.js";` (a state
         module: its default export, `import Radar from "./state/radar.js";`, never the other form, which does not link
-        and stops the whole page, #754), never at run time; it exports, in one `export {…};` at its end,
+        and stops the whole page, #754), each at a line's start (an indented one is refused too, #760), never at run
+        time; it exports, in one `export {…};` at its end,
         only what another script imports; nothing of the page's goes on `window` or `globalThis`, and no event says
         that a module is there. A name of neither the page nor the browser is a slip (check_page, with the scopes
         `tests/jstok.js` reads: a computed key or a default in a pattern is a use, a destructuring assignment writes its
-        targets). The browser tests reach the page's names through a seam of their own
+        targets, a loop's own target too, `for ({a} of rows)`, #760). The browser tests reach the page's names through a seam of their own
         (`tests/page_seam.mjs`).
 ARCH-14. **The page starts in a known order.** `index.html` loads one script file, the entry module `main.js` (beside
         it only its inline scripts: the theme before the first paint, the token), none async, deferred or nomodule.
         Once every module has run, `main.js` calls the scripts' start functions in their order (`inbox`, `board`,
         `settings`, `dialogs`, `search`, `summary`); the page's first loads and its polling start in `startDialogs`.
 ARCH-15. **The page's transport and texts have one owner each:** only `util.js` reaches the network (`api()`, and
-        `boardVersion()` without the page's token): no other script names `fetch`, `window.fetch` or `globalThis["fetch"]`
-        (#754), and `api`, `I18N` and `t` are defined once.
+        `boardVersion()` without the page's token): no other script reaches `fetch`: `fetch`, `window.fetch`, `globalThis["fetch"]` or
+        through an alias of the window (#754, #760; writing a setting named `fetch` is data), and `api`, `I18N` and `t` are defined once.
 ARCH-17. **A page script declares; `main.js` starts (#743).** A script's top level only declares its names and sets up its
         own data; what it does once at the start with page functions or another script's names (wiring the page, the
         first loads) is in its one `start<Name>()` (`board.js`: `startBoard`), which `main.js` calls, and only those, in
         the scripts' order: modules that import each other run in an order of their own. So a top level touches
         neither the page nor the browser's clock (#756): no element, listener, observer, timer, `location` or event,
-        not even in a declaration's value or a function called at once; reading its own saved data (`localStorage`)
+        not even in a declaration's value, a function called at once or an array method's callback (`.forEach(…)`, #760); reading its own saved data (`localStorage`)
         is setting up its data. The wiring sits in named functions (`wireSplits`, `wireHeader`, ...) its start calls. No script assigns another's
         variable (an imported name cannot be): it calls the owner's setter (`setCfg`, `setLang`, `setOpen`, ...).
         check_page reads the scripts with a tokenizer (`tests/jstok.js`).

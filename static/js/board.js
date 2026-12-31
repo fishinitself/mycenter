@@ -13,8 +13,7 @@ import {CFGPROB, CFGVER, applyConfig, renderArchive, setCfgNews, setCfgProb, set
 import {openCreate, renderPower, taskId, taskRow} from "./dialogs.js";
 // re-render a card only when its data changed, so animations and expanded "+N TC" stay put
 const NODES = new Map();
-let VIEW = "board";  // as index.html's first script reads it before the first paint
-try { VIEW = localStorage.getItem("mc.view") === "map" ? "map" : "board"; } catch (_) {}  // PANE-7: two views, the Board and the Map
+let VIEW = "board";  // PANE-7; startBoard takes the view index.html's first script painted (#760)  // PANE-7: two views, the Board and the Map
 function pickView(v) { setView(v === "map" && VIEW === "map" ? "board" : v); }  // CARD-21: the map's button again goes back to the Board
 function setView(v) {
   v = v === "map" ? "map" : "board";  // PANE-7: there are no other views
@@ -1085,6 +1084,7 @@ function wireSections() {
 
 // G58 (#735): what this script does once at the page's start, called by main.js once every module has run
 function startBoard() {
+  VIEW = document.documentElement.dataset.view === "map" ? "map" : "board";  // the one snapshot: what was painted
   readPanels();
   wireSplits(); wireLanguage(); wireViewSw(); wireNoteFocus(); wireAway(); wirePace(); wireFollow(); wireFrontPointer(); wireSections();
   sky();
