@@ -1,3 +1,6 @@
+import {LANG, t} from "./i18n.js";
+import {$, api, el, gi, sesName} from "./util.js";
+import {mapSetFocus} from "./map.js";
 // SUM-1..SUM-5 (#561): the Summary: how I worked with the agents over a day or a week, and on which tasks
 let SUM = {mode: "day", at: null, data: null, all: false};  // SUM-5 (#634): it opens on today
 
@@ -116,7 +119,7 @@ function sumCmp(now, before, text, higher) {
 }
 function sumOpenTask(r) {
   $("dSummary").close();
-  if (typeof mapSetFocus === "function") mapSetFocus(r.key ? "o:" + r.key : "s:" + r.ses.id);
+  mapSetFocus(r.key ? "o:" + r.key : "s:" + r.ses.id);
 }
 function sumTask(r, max) {
   // its session's name, without the key it begins with; a session the board no longer knows: what its recap said it did
@@ -187,7 +190,8 @@ function sumDraw(b, d) {
     el("div", {class: "sum-foot", text: t("sumFoot")}));
 }
 
-// G58 (#735): what this script does once at the page's start, called by main.js after every script is read
+// G58 (#735): what this script does once at the page's start, called by main.js once every module has run
 function startSummary() {
   $("bSummary").onclick = () => openSummary();
 }
+export {startSummary};

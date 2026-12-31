@@ -2,7 +2,7 @@
 // pull requests, the mail, the calendar and the feeds in the common format; the pull requests by their link; what is
 // marked seen (the server's word, M-9) and a mark just made, shown at once until the server has it (RAD-14). No DOM, no
 // words, no network: the views load the snapshots through api() and hand them here, and draw what this module says.
-// The classic scripts reach it as globalThis.Radar, once the page has run it ("mc:Radar").
+// The page's scripts import it as Radar (its default export).
 let prs = null, mail = null, cal = null;   // the last /api/prs, /api/mail, /api/calendar
 let feeds = {};                            // a feed's name -> its last /api/feed/<name>
 const byUrl = new Map();                   // a pull request's link -> the pull request
@@ -51,6 +51,4 @@ export function reset() { prs = mail = cal = null; feeds = {}; byUrl.clear(); di
 
 const api = Object.freeze({setPrs, getPrs, allPrs, prByUrl, setMail, getMail, setCal, getCal, setFeed, feed, allFeeds,
   fromState, isDismissed, mark, settled, pendingOf, seenNow, reset});
-globalThis.Radar = api;
-if (typeof dispatchEvent === "function") dispatchEvent(new Event("mc:Radar"));
 export default api;

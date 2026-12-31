@@ -3,12 +3,17 @@ const fs = require("fs"), path = require("path");
 const STATIC = path.join(__dirname, "..", "static");
 const html = fs.readFileSync(path.join(STATIC, "index.html"), "utf8");
 for (const m of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) new Function(m[1]);  // the inline ones
-const files = [...html.matchAll(/<script src="\/js\/([\w.-]+)"><\/script>/g)].map(m => m[1]);
-if (!files.length) throw new Error("no page scripts found in index.html");
-for (const f of fs.readdirSync(path.join(STATIC, "js"))) if (f.endsWith(".js") && !files.includes(f)) throw new Error(`static/js/${f} is not loaded by index.html`);
-for (const f of files) {
-  try { new Function(fs.readFileSync(path.join(STATIC, "js", f), "utf8")); } catch (e) { throw new Error(`static/js/${f}: ${e.message}`); }
-}
+// G58, ARCH-14: the page is ES modules; each parses as one (node --check on a copy named .mjs)
+const parsesAsModule = file => {
+  const tmp = path.join(require("os").tmpdir(), "mc-check-" + process.pid + "-" + path.basename(file).replace(/\.js$/, ".mjs"));
+  fs.copyFileSync(file, tmp);
+  const r = require("child_process").spawnSync(process.execPath, ["--check", tmp], {encoding: "utf8"});
+  fs.unlinkSync(tmp);
+  if (r.status !== 0) throw new Error(`${path.relative(path.join(STATIC, ".."), file)}: ${r.stderr}`);
+};
+const files = fs.readdirSync(path.join(STATIC, "js")).filter(f => f.endsWith(".js"));
+if (!files.includes("main.js")) throw new Error("static/js/main.js, the page's entry, is missing");
+for (const f of files) parsesAsModule(path.join(STATIC, "js", f));
 const s = fs.readFileSync(path.join(STATIC, "js", "i18n.js"), "utf8");
 const m = s.match(/const I18N = (\{\r?\n  ru: \{[\s\S]*?\r?\n\});/);
 if (!m) throw new Error("I18N dictionary not found");
@@ -1059,36 +1064,29 @@ for (const f of fs.readdirSync(path.join(STATIC, "js")).filter(f => f.endsWith("
   if (/\bRS_SENT\b|\brsSent\(|\bASK_WATCH\b|\baskWatch|setItem\("mc\.rsSent"/.test(src)) fail("ASG-6: " + f + " keeps hand-over marks of its own; the server's assignments say");
 }
 // ASG-21 (#721): the page's ES modules (static/js/state): each is loaded as a module, parses as one, and holds its state
-// alone: the classic scripts reach it only through what it exports (globalThis.<Name>), never its maps or the server's
+// alone: the page's scripts reach it only through what it exports (its default, imported by name), never its maps or the server's
 // list of what it holds
 const MODS = path.join(STATIC, "js", "state");
-const modules = [...html.matchAll(/<script type="module" src="\/js\/state\/([\w.-]+)"><\/script>/g)].map(m => m[1]);
-for (const f of fs.readdirSync(MODS)) if (f.endsWith(".js") && !modules.includes(f)) fail(`static/js/state/${f} is not loaded by index.html as a module`);
-for (const f of modules) {
-  const tmp = path.join(require("os").tmpdir(), "mc-check-" + process.pid + "-" + f.replace(/\.js$/, ".mjs"));
-  fs.copyFileSync(path.join(MODS, f), tmp);
-  const r = require("child_process").spawnSync(process.execPath, ["--check", tmp], {encoding: "utf8"});
-  fs.unlinkSync(tmp);
-  if (r.status !== 0) fail(`static/js/state/${f}: ${r.stderr}`);
-}
-// ARCH-12: each module owns its subject: its name on globalThis, the server's field it is handed (once, by `ingest`),
-// and the names it once had in the classic scripts, which none of them may hold again. A new module gets a row here.
+const modules = fs.readdirSync(MODS).filter(f => f.endsWith(".js"));
+for (const f of modules) parsesAsModule(path.join(MODS, f));
+// ARCH-12: each module owns its subject: the name the page imports it by, the server's field it is handed (once, by
+// `ingest`), and the names it once had in the page's scripts, which none of them may hold again. A new module gets a row here.
 const MODULE = {
   "assignments.js": {name: "Assignments", snapshot: "assignments", ingest: "board.js", gone: ["ASSIGNED", "ASSIGN_MINE", "ASSIGN_FRESH", "assignPut"]},
   "notifications.js": {name: "Notifications", snapshot: null, ingest: null, gone: ["TURN_SEEN", "TURN_NOTES", "turnNews", "NOTE_FRESH"]},  // G56
   "radar.js": {name: "Radar", snapshot: "dismissed", ingest: "board.js", gone: ["PRS", "PR_BY_URL", "MAIL", "CAL", "FEEDS", "DISMISSED", "PENDING"]},  // G57
 };
 for (const f of modules) if (!MODULE[f]) fail(`ARCH-12: static/js/state/${f} has no row in check_page's MODULE (its name, field, who hands it, old names)`);
-const classic = Object.fromEntries(files.map(f => [f, fs.readFileSync(path.join(STATIC, "js", f), "utf8")]));
+const pages = Object.fromEntries(files.map(f => [f, fs.readFileSync(path.join(STATIC, "js", f), "utf8")]));
 for (const [m, own] of Object.entries(MODULE)) {
-  for (const [f, src] of Object.entries(classic)) {
+  for (const [f, src] of Object.entries(pages)) {
     for (const g of own.gone) if (new RegExp("(^|[^\\w$.\"'-])" + g + "(?![\\w$-])").test(src)) fail(`ASG-21, ARCH-12: ${f} holds ${g}; the module ${m} does`);
     if (!own.snapshot) continue;  // a subject of the page's own, no field of the server
     const reads = (src.match(new RegExp("\\." + own.snapshot + "\\b", "g")) || []).length, allowed = f === own.ingest ? 1 : 0;
     if (reads !== allowed) fail(`ASG-21, ARCH-12: ${f} reads the server's ${own.snapshot} ${reads} time(s); only ${m} does (${own.ingest} hands it over once)`);
   }
 }
-// ARCH-10, ARCH-11: a module depends only on other modules (static imports of ./x.js), never on the classic scripts,
+// ARCH-10, ARCH-11: a module depends only on other modules (static imports of ./x.js), never on the page's scripts,
 // and holds no DOM, no words, no network, no storage and no timers (its own clock is the caller's `now`, or Date.now())
 const code = src => src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1").replace(/(["'`])(?:\\.|(?!\1)[^\\])*\1/g, '""');
 for (const f of modules) {
@@ -1099,94 +1097,146 @@ for (const f of modules) {
   const ui = src.match(/\b(document|window|localStorage|sessionStorage|fetch|api|t|I18N|toast|setTimeout|setInterval|requestAnimationFrame|el|\$)\s*[(.\[]/);
   if (ui) fail(`ARCH-11: static/js/state/${f} uses ${ui[1]}: a module holds no DOM, words, network, storage or timers`);
   const mine = new Set([...src.matchAll(/\b(?:const|let|var|function)\s+([\w$]+)/g)].map(x => x[1]));  // its own names hide the scripts'
-  for (const [cf, csrc] of Object.entries(classic)) for (const name of [...csrc.matchAll(/^(?:const|let|var|function|async function)\s+([\w$]+)/gm)].map(x => x[1]))
+  for (const [cf, csrc] of Object.entries(pages)) for (const name of [...csrc.matchAll(/^(?:const|let|var|function|async function)\s+([\w$]+)/gm)].map(x => x[1]))
     if (name.length > 2 && !mine.has(name) && new RegExp("(^|[^\\w$.])" + name.replace("$", "\\$") + "\\b").test(src)) fail(`ARCH-10: static/js/state/${f} uses ${name} of ${cf}`);
 }
-// ARCH-14: the classic scripts run in this order, plain (no async, no defer); the modules are the only type="module"
-// scripts; the page's first loads and its polling wait for every module (dialogs.js, mcModule)
+// ARCH-14: index.html loads one script from a file, the entry module main.js (beside it only its inline scripts: the
+// theme before the first paint, the token); main.js starts the page's scripts in this order, after every module ran
 const ORDER = ["i18n.js", "util.js", "sessions.js", "map.js", "inbox.js", "board.js", "settings.js", "dialogs.js", "search.js", "summary.js", "main.js"];
-if (files.join() !== ORDER.join()) fail("ARCH-14: the scripts' order is " + files.join() + "; check_page's ORDER says " + ORDER.join());
-for (const m of html.matchAll(/<script\b([^>]*)>/g)) {
-  if (/\b(async|defer)\b/.test(m[1])) fail("ARCH-14: a script loads async or deferred: " + m[0]);
-  if (/type="module"/.test(m[1]) && !/src="\/js\/state\/[\w.-]+"/.test(m[1])) fail("ARCH-14: a module outside static/js/state: " + m[0]);
-}
+if ([...files].sort().join() !== [...ORDER].sort().join()) fail("ARCH-14: the page's scripts are " + files.join() + "; check_page's ORDER says " + ORDER.join());
 {
-  const start = classic["dialogs.js"].split("\n").find(l => /^\s*(Promise\.all\(\[)?mcModule\(/.test(l)) || "";
-  for (const f of modules) if (!start.includes(`mcModule("${MODULE[f] && MODULE[f].name}")`)) fail(`ARCH-14: the page's first loads do not wait for ${f}`);
+  const tags = [...html.matchAll(/<script\b([^>]*)>/g)].map(m => m[1]);
+  const loaded = tags.filter(a => /\bsrc=/.test(a));
+  if (loaded.length !== 1 || !/^\s*type="module" src="\/js\/main\.js"\s*$/.test(loaded[0])) fail("ARCH-14: index.html loads " + JSON.stringify(loaded) + "; only the entry module /js/main.js");
+  for (const a of tags) if (/\b(async|defer|nomodule)\b/.test(a)) fail("ARCH-14: a script loads async, deferred or nomodule: " + a);
 }
 // ARCH-17: a script's top level only declares and sets up its own data: what it does at the start, with another
 // script's names or with page functions, is in its start function, which main.js calls in the scripts' order; and no
 // script assigns another's variable (it calls the owner's setter). G58 (#735): the scripts can become modules,
 // whose order of running is their own and whose imported names cannot be assigned.
 {
-  const {tokens, eagerRefs, topNames, declaredNames} = require("./jstok.js");
+  const {tokens, eagerRefs, topNames, refs} = require("./jstok.js");
   {  // the tokenizer itself: a name used only inside ${…} is code, a "/" after a name divides, a regex is no code
     const N = new Set(["foo", "bar", "baz", "qux", "zed"]), eq = (a, b, what) => { if (JSON.stringify(a) !== JSON.stringify(b)) fail(`ARCH-17: jstok ${what}: ${JSON.stringify(a)}`); };
     eq(eagerRefs("const a = `x ${foo} ${`y ${bar}`}`; const r = /baz/g, d = n / 2 / qux;", N).map(x => x[1]), ["foo", "bar", "qux"], "reads code in templates, not in a regex");
     eq(eagerRefs("const f = () => foo(); function g(a = bar) { baz(); } const o = {m() { qux(); }}; const h = (a = zed) => 1;", N), [], "skips functions' bodies and parameters");
     eq(eagerRefs("(function () { foo(); })(); (() => { bar(); })(); if (x) { baz(); } o.qux(); ({zed: 1});", N).map(x => x[1]), ["foo", "bar", "baz"], "reads what runs at once");
     eq([...topNames("let a = 1, b = f(1, 2), {c, d: e} = o; function g() { let h; } const k = x ? y : z;")], ["a", "b", "c", "e", "g", "k"], "top names");
-    eq(["since", "x", "ev", "p", "y"].map(n => declaredNames("function f(p) { const now = 1, since = 2; [1].map(ev => ev); for (const x of y) {} }").has(n)), [true, true, true, true, false], "declared names");
+    const kinds = src => refs(src).filter(r => r.where !== "local").map(r => r.name + ":" + r.where + (r.assign ? "=" : "")).join(" ");
+    eq(kinds("import {x} from './a.js'; const t = 1; function f(a, {b, c: d} = {}, ...e) { let [m, , n] = z; return a + b + d + e + m + n + t + x + q; }"),
+      "z:free t:top x:top q:free", "names by scope: parameters and patterns are local");
+    eq(kinds("const g = v => v + w; const h = (k = y) => { for (const i of k) if (i) use(i); else log(i); }; function s(o, id = o.id) { return id; }"),
+      "w:free y:free use:free log:free", "arrows, a loop's body without braces, a default that uses a parameter");
+    eq(kinds("const o = {m() { return mm; }, key: a ? b : c, short}; Q = 1; o.p = 2; class C { go(a) { return a + cc; } } try {} catch (err) { err.x = 1; }"),
+      "mm:free a:free b:free c:free short:free Q:free= o:top cc:free", "methods, keys and writes");
   }
-  const tops = Object.fromEntries(Object.entries(classic).map(([f, src]) => [f, topNames(src)]));
-  const fns = new Set(Object.values(classic).flatMap(src => [...src.matchAll(/^(?:async )?function\s+([\w$]+)/gm)].map(x => x[1])));
-  const pageNames = new Set([...Object.values(tops).flatMap(s => [...s]), ...modules.map(f => MODULE[f] && MODULE[f].name).filter(Boolean)]);
+  // what a script declares and does, without its import and export statements
+  const bare = src => src.replace(/^(import|export)\b[^;]*;/gm, m => m.replace(/[^\n]/g, " "));
+  const tops = Object.fromEntries(Object.entries(pages).map(([f, src]) => [f, topNames(bare(src))]));
+  const fns = new Set(Object.values(pages).flatMap(src => [...src.matchAll(/^(?:async )?function\s+([\w$]+)/gm)].map(x => x[1])));
+  const STATE = Object.fromEntries(modules.map(f => [MODULE[f] && MODULE[f].name, f]));
   const owner = {};
-  for (const [f, s] of Object.entries(tops)) for (const n of s) owner[n] = f;
-  for (const [f, src] of Object.entries(classic)) {
+  for (const [f, s] of Object.entries(tops)) for (const n of s) { if (owner[n]) fail(`ARCH-17: ${n} is declared by ${owner[n]} and ${f}`); owner[n] = f; }
+  const pageNames = new Set([...Object.keys(owner), ...Object.keys(STATE)]);
+  for (const [f, src] of Object.entries(pages)) {
     if (f === "main.js") continue;
     const names = new Set([...pageNames].filter(n => fns.has(n) || !tops[f].has(n)));
-    const hit = eagerRefs(src, names)[0];
+    const hit = eagerRefs(bare(src), names)[0];
     if (hit) fail(`ARCH-17: ${f}:${hit[0]} uses ${hit[1]} at its top level; do it in its start function, called by main.js`);
   }
-  for (const [f, src] of Object.entries(classic)) {  // a name declared twice: the later one wins, silently
+  for (const [f, src] of Object.entries(pages)) {  // a name declared twice: the later one wins, silently
     const seen = new Set();
     for (const m of src.matchAll(/^(?:async )?function\s+([\w$]+)/gm)) { if (seen.has(m[1])) fail(`ARCH-17: ${f} declares ${m[1]} twice`); seen.add(m[1]); }
   }
   const startOf = f => "start" + f[0].toUpperCase() + f.slice(1, -3);  // board.js: startBoard
-  const starts = ORDER.filter(f => f !== "main.js" && new RegExp("^function " + startOf(f) + "\\(\\)", "m").test(classic[f])).map(startOf);
-  const said = tokens(classic["main.js"]).filter(x => x.t === "id").map(x => x.v);
+  const starts = ORDER.filter(f => f !== "main.js" && new RegExp("^function " + startOf(f) + "\\(\\)", "m").test(pages[f])).map(startOf);
+  const ts = tokens(bare(pages["main.js"])), said = ts.filter((x, k) => x.t === "id" && ts[k + 1] && ts[k + 1].v === "(").map(x => x.v);
   if (said.join() !== starts.join()) fail("ARCH-17: main.js calls " + said.join() + "; the scripts' start functions, in their order, are " + starts.join());
-  for (const [f, src] of Object.entries(classic)) {
-    const ts = tokens(src), local = declaredNames(src);
+  // ARCH-13, G58: a script reaches another's names only by importing them, exactly those it uses, from their owner;
+  // it exports only what another imports; a name of neither the page nor the browser is a slip (a missing import)
+  const imported = {}, exported = {};
+  for (const [f, src] of Object.entries(pages)) {
+    imported[f] = {};
+    for (const m of src.matchAll(/^import\s+(?:(\w+)|\{([^}]*)\})\s+from\s+"\.\/([\w./-]+)";/gm))
+      for (const n of (m[1] ? [m[1]] : m[2].split(",").map(x => x.trim()).filter(Boolean))) {
+        if (imported[f][n]) fail(`ARCH-13: ${f} imports ${n} twice`);
+        imported[f][n] = m[3];
+      }
+    if ((src.match(/^import\b/gm) || []).length !== (src.match(/^import\s+(?:\w+|\{[^}]*\})\s+from\s+"\.\/[\w./-]+";/gm) || []).length) fail(`ARCH-13: ${f} has an import of another form: import {a, b} from "./x.js", or a state module's default`);
+    exported[f] = new Set();
+    for (const m of src.matchAll(/^export\s+\{([^}]*)\};/gm)) for (const n of m[1].split(",").map(x => x.trim()).filter(Boolean)) exported[f].add(n);
+    if (/^export\s+(?!\{)/m.test(src) || /\bimport\s*\(/.test(bare(src))) fail(`ARCH-13: ${f} exports otherwise than one export {…} at its end, or imports at run time`);
+  }
+  const BROWSER = new Set(("AbortController Array Boolean CSS Date Element Error Event Infinity Intl JSON Map Math NodeFilter Notification Number " +
+    "Object Promise Proxy RegExp ResizeObserver Set String URLSearchParams WeakMap WeakSet addEventListener cancelAnimationFrame clearInterval " +
+    "clearTimeout dispatchEvent document encodeURIComponent getComputedStyle getSelection innerHeight innerWidth localStorage location " +
+    "matchMedia navigator parseFloat parseInt performance removeEventListener requestAnimationFrame scrollY setInterval setTimeout window fetch " +
+    "THEMES TOKEN themeFonts").split(" "));  // the last three: index.html's inline scripts
+  const wanted = {};
+  for (const [f, src] of Object.entries(pages)) {
+    wanted[f] = new Set();
+    const rs = refs(bare(src));
+    for (const r of rs) {
+      if (r.where === "free" && !(r.name in imported[f]) && (owner[r.name] || STATE[r.name])) fail(`ARCH-13: ${f}:${r.line} uses ${r.name} of ${owner[r.name] || "state/" + STATE[r.name]} without importing it`);
+      else if (r.where === "free" && !(r.name in imported[f]) && !BROWSER.has(r.name)) fail(`ARCH-13: ${f}:${r.line} uses ${r.name}, which is no name of the page's nor of the browser's`);
+      if (r.where === "free" && r.assign) fail(`ARCH-17: ${f}:${r.line} assigns ${r.name}, which is not its own`);
+    }
+    for (const r of refs(src)) if (r.where === "top" && r.name in imported[f]) {  // an imported name read; or set: never
+      wanted[f].add(r.name);
+      if (r.assign) fail(`ARCH-17: ${f}:${r.line} assigns ${r.name} of ${imported[f][r.name]}; call its owner's setter`);
+    }
+    for (const [n, from] of Object.entries(imported[f])) {
+      const want = owner[n] ? "./" + owner[n] : STATE[n] ? "./state/" + STATE[n] : null;
+      if ("./" + from !== want && from !== want) fail(`ARCH-13: ${f} imports ${n} from ./${from}; it is ${want ? want.slice(2) + "'s" : "nobody's"}`);
+      else if (owner[n] && !exported[owner[n]].has(n)) fail(`ARCH-13: ${f} imports ${n}, which ${owner[n]} does not export`);
+      if (!wanted[f].has(n)) fail(`ARCH-13: ${f} imports ${n} and does not use it`);
+    }
+  }
+  for (const [f, src] of Object.entries(pages)) {  // and nothing of the page's goes on the global object
+    const ts = tokens(bare(src));
     ts.forEach((x, k) => {
-      if (x.t !== "id" || !owner[x.v] || owner[x.v] === f || local.has(x.v)) return;
-      const p = ts[k - 1], n = ts[k + 1];
-      if (p && p.t === "punct" && (p.v === "." || p.v === "?.")) return;
-      const assigns = (n && n.t === "punct" && /^(=|\+=|-=|\*=|\/=|%=|\*\*=|<<=|>>=|&&=|\|\|=|\?\?=|\+\+|--)$/.test(n.v)) || (p && p.t === "punct" && /^(\+\+|--)$/.test(p.v));
-      if (assigns) fail(`ARCH-17: ${f}:${x.line} assigns ${x.v} of ${owner[x.v]}; call its owner's setter`);
+      if (x.t !== "id" || !/^(window|globalThis|self)$/.test(x.v) || (ts[k - 1] && ts[k - 1].v === ".")) return;
+      const a = ts[k + 1] && ts[k + 1].v === "[" ? ts.findIndex((y, m) => m > k && y.v === "]") + 1 : k + 3;
+      if (ts[k + 1] && (ts[k + 1].v === "." || ts[k + 1].v === "[") && ts[a] && ts[a].t === "punct" && /^(=|\+=|-=|\|\|=|\?\?=|&&=)$/.test(ts[a].v))
+        fail(`ARCH-13: ${f}:${x.line} puts a name on ${x.v}: the page's names are imported, never global`);
     });
+  }
+  for (const [f, names] of Object.entries(exported)) for (const n of names) {
+    if (!tops[f].has(n)) fail(`ARCH-13: ${f} exports ${n}, which it does not declare`);
+    else if (!Object.values(imported).some(m => m[n] === f)) fail(`ARCH-13: ${f} exports ${n}, which no script imports`);
   }
 }
 // ARCH-15: the page's transport and texts have one owner each: util.js calls fetch (api(), boardVersion()); api,
 // I18N and t are defined once
-for (const [f, src] of Object.entries(classic)) if (f !== "util.js" && src.split("\n").some(l => !/^\s*\/\//.test(l) && /(^|[^\w.])fetch\(/.test(l))) fail(`ARCH-15: ${f} calls fetch; ask util.js (api, boardVersion)`);
+for (const [f, src] of Object.entries(pages)) if (f !== "util.js" && src.split("\n").some(l => !/^\s*\/\//.test(l) && /(^|[^\w.])fetch\(/.test(l))) fail(`ARCH-15: ${f} calls fetch; ask util.js (api, boardVersion)`);
 for (const [name, re] of [["api", /^async function api\(/m], ["I18N", /^const I18N\b/m], ["t", /^function t\(/m]]) {
-  const n = Object.values(classic).filter(src => re.test(src)).length;
+  const n = Object.values(pages).filter(src => re.test(src)).length;
   if (n !== 1) fail(`ARCH-15: ${name} is defined ${n} time(s)`);
 }
-{  // ARCH-14, ASG-22: the page's first state load and its polling start once its modules have run, never before
-  const calls = files.flatMap(f => fs.readFileSync(path.join(STATIC, "js", f), "utf8").split("\n").filter(l => /(^|[^\w.])paceLoop\(\)/.test(l) && !/function paceLoop/.test(l)));
-  if (calls.length !== 1 || !/^\s*(Promise\.all\(\[)?mcModule\(/.test(calls[0])) fail("ASG-22: paceLoop() starts outside the modules' wait: " + JSON.stringify(calls));
+{  // ARCH-14, ASG-22: the page's first state load and its polling start once, in startDialogs (main.js calls it after
+  // every module ran), never before
+  const calls = files.flatMap(f => fs.readFileSync(path.join(STATIC, "js", f), "utf8").split("\n").map(l => [f, l]).filter(([, l]) => /(^|[^\w.])paceLoop\(\)/.test(l) && !/function paceLoop/.test(l)));
+  const body = (pages["dialogs.js"].match(/^function startDialogs\(\) \{[\s\S]*?\n\}/m) || [""])[0];
+  if (calls.length !== 1 || calls[0][0] !== "dialogs.js" || !body.includes(calls[0][1])) fail("ASG-22: paceLoop() starts outside startDialogs: " + JSON.stringify(calls));
 }
 const done = `ok: ${files.length} scripts, ${modules.length} module(s); ${langs.join(", ")}, ${all.size} keys each; ${new Set(fields).size} Settings fields in the reference`;
-// ARCH-9, ARCH-13: each module, imported as the page imports it, adds exactly its own name to globalThis: its default
-// export, frozen, put there before its one "mc:<Name>" event
+// ARCH-9, ARCH-13: each module, imported as the page imports it, adds nothing to globalThis and says nothing: its API
+// is its default export, frozen, and the page's scripts import it
 const bridged = modules.reduce((p, f) => p.then(async () => {
-  const name = MODULE[f].name, before = new Set(Object.keys(globalThis)), events = [];
-  globalThis.dispatchEvent = e => events.push([e.type, globalThis[name]]);
+  const before = new Set(Object.keys(globalThis)), events = [];
+  globalThis.dispatchEvent = e => events.push(e.type);
   const mod = await import(require("url").pathToFileURL(path.join(MODS, f)).href);
   delete globalThis.dispatchEvent;
   const added = Object.keys(globalThis).filter(k => !before.has(k));
-  if (added.join() !== name) fail(`ARCH-13: static/js/state/${f} adds ${JSON.stringify(added)} to globalThis; only ${name}`);
-  if (!mod.default || globalThis[name] !== mod.default || !Object.isFrozen(mod.default)) fail(`ARCH-9, ARCH-13: static/js/state/${f}: globalThis.${name} is its default export, frozen`);
-  if (events.length !== 1 || events[0][0] !== "mc:" + name || events[0][1] !== mod.default) fail(`ARCH-13: static/js/state/${f} says "mc:${name}" once, after ${name} is there: ${JSON.stringify(events.map(e => e[0]))}`);
+  if (added.length) fail(`ARCH-13: static/js/state/${f} adds ${JSON.stringify(added)} to globalThis: the page imports it`);
+  if (events.length) fail(`ARCH-13: static/js/state/${f} says ${JSON.stringify(events)}: the page imports it, no event is needed`);
+  if (!mod.default || !Object.isFrozen(mod.default)) fail(`ARCH-9: static/js/state/${f}: its API is its default export, frozen`);
 }), Promise.resolve());
 // the assignments module's model, run here as the page runs it (ASG-6, ASG-12, ASG-14, #703)
 bridged.then(() => import(require("url").pathToFileURL(path.join(MODS, "assignments.js")).href)).then(({default: A}) => {
   const ok = (c, m) => { if (!c) fail("assignments module: " + m); };
   const a = (id, sid, rows, state, at = 1, more = {}) => ({id, sid, rows, state, at, ...more});
-  ok(globalThis.Assignments === A && Object.isFrozen(A), "its API on globalThis, frozen");
+  ok(Object.isFrozen(A), "its API frozen");
   A.reset();
   A.mine({assignment: a("m1", "s1", ["row:a"], "queued")}, "One", 1000);
   A.mine({assignment: a("m2", "s2", ["row:b"], "queued")}, "Two", 1000);

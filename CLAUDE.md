@@ -119,11 +119,13 @@ around a test.
 - **What the board keeps has one owner (ARCH-8):** a data file is named by one module; `state.json` only through
   `actions.load_state` / `actions.update_state(fn)`; the hand-over records only through `sessions/assignments.py`
   (`test_layers.Data`).
-- **The page's state goes into ES modules (ARCH-9..ARCH-15):** a subject the page shares moves to one file under
-  `static/js/state/`, loaded with `type="module"`: its state private, its API the default export, frozen, on
-  `globalThis.<Name>` with one "mc:<Name>" event; no DOM, words, network, storage or timers in it; it imports only its
-  siblings; one place hands it the server's field; it gets a row in check_page's `MODULE`. Only `util.js` calls the
-  network. The classic scripts keep their order (`ORDER` in check_page); the first loads wait for every module.
+- **The page is native ES modules (ARCH-9..ARCH-15):** `index.html` loads only `main.js`; a script imports exactly the
+  names it uses from their owner (`import {a, b} from "./x.js";` at its top) and exports, in one `export {…};` at its
+  end, only what another imports; nothing goes on `window`/`globalThis` (check_page says which import is missing or
+  unused). A subject the page shares goes into a state module under `static/js/state/`: its state private, its API
+  the default export, frozen; no DOM, words, network, storage or timers in it; it imports only its siblings; one place
+  hands it the server's field; it gets a row in check_page's `MODULE`. Only `util.js` calls the network. A browser
+  test reaches the page's names through `tests/page_seam.mjs`.
 - **A page script declares, `main.js` starts (ARCH-17):** start-up work goes into the script's `start<Name>()`, called by
   `main.js`; another script's variable changes only through its owner's setter.
 - **Where new code goes:** a call to a service → `services/`; a decision → `rules/`; reading a source →

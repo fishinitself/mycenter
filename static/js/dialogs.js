@@ -1,3 +1,11 @@
+import {AGENT_NAMES, I18N, LANG, applyStatic, setLang, t} from "./i18n.js";
+import {$, CFG, COLORS, api, chipMenu, el, every, gi, icon, prLabel, sesName, setCfg, toast} from "./util.js";
+import {PROPS, applyProps, askInApp, collapseAll, goTo, opApi, openLabels, openProps, openSession, openingMsg, queued} from "./sessions.js";
+import {cloneGo, hhmm, isCmd, loadCal, loadFeeds, loadMail, loadPrs, objectOf, renderPrs, teamsWrite} from "./inbox.js";
+import {FRONT, LAST, NODES, SEARCH, applySections, checkSources, fitViewSw, loadArchive, paceLoop, paintViewBtns,
+  pickView, qWords, refresh, runSearch, setFront, setQBack, setSide, viewMenu} from "./board.js";
+import {drawSettings, openSettings, renderArchive, saveSettings, setSettingsTab} from "./settings.js";
+import {openFind} from "./search.js";
 // dialogs
 document.querySelectorAll("[data-close]").forEach(b => b.onclick = () => b.closest("dialog").close());
 async function loadProjects() {
@@ -50,7 +58,7 @@ function paintAgentSw() {
   more.title = t("h_agent"); more.setAttribute("aria-label", t("fAgent"));
   more.onclick = ev => { ev.stopPropagation(); chipMenu(more, [{head: t("fAgent")},
     ...on.map(a => [el("span", {class: "pm-i"}, el("span", {class: "pm-check"}, a === CFG.agent ? gi("ok") : ""), t("agName_" + a)), () => setAgent(a)])]); };
-  if (typeof fitViewSw === "function") fitViewSw();
+  fitViewSw();
 }
 
 // ---- task picker: groups from the config ("picker") -> go to the task's session or create one
@@ -231,7 +239,7 @@ function openClose(s) {
 
 let qT;  // the archive's search waits for the typing to pause
 const clearSearch = () => { $("q").value = ""; $("q").oninput(); };
-const searchDone = () => { Q_BACK = $("q").value.trim(); clearSearch(); };  // the search took the user somewhere (PANE-9)
+const searchDone = () => { setQBack($("q").value.trim()); clearSearch(); };  // the search took the user somewhere (PANE-9)
 // a search is a way to get somewhere: once a found item is acted on (go to or resume a session, create one, open
 // a link), the board shows everything again. Expanding a card, "+N", "⋯", ✕ and mail actions keep the search,
 // so several found items can be handled one after another
@@ -351,7 +359,7 @@ addEventListener("pointerdown", () => { PRESSED = Date.now(); }, true);
 for (const k of ["pointerup", "pointercancel"]) addEventListener(k, () => setTimeout(() => { PRESSED = 0; }), true);  // after the click
 const released = async () => { while (PRESSED && Date.now() - PRESSED < 1500) await new Promise(r => setTimeout(r, 30)); };
 
-// G58 (#735): what this script does once at the page's start, called by main.js after every script is read
+// G58 (#735): what this script does once at the page's start, called by main.js once every module has run
 function startDialogs() {
   $("nCwd").onfocus = () => { $("nDir").checked = true; };
   $("dNew").addEventListener("input", newSum); $("dNew").addEventListener("change", newSum);
@@ -422,8 +430,8 @@ function startDialogs() {
   $("sSave").onclick = saveSettings;
   $("bCheck").onclick = () => checkSources();  // RAD-19: every source is read now; the button spins until they are
   { const q0 = new URLSearchParams(location.search).get("q"); if (q0) $("q").value = q0; }  // ?q=... opens the board with a search
-  // ASG-21, ASG-22: every first load and the state's polling wait for the page's modules once
-  Promise.all([mcModule("Assignments"), mcModule("Notifications"), mcModule("Radar")]).then(() => { loadArchive(); loadProjects(); loadPrs(); loadCal(); loadMail(); setTimeout(loadFeeds, 1500); paceLoop(); });
+  // ASG-21, ASG-22: the first loads and the state's polling start here, once every module has run (main.js)
+  loadArchive(); loadProjects(); loadPrs(); loadCal(); loadMail(); setTimeout(loadFeeds, 1500); paceLoop();
   if ($("q").value.trim()) setTimeout(runSearch, 1500);
   every(loadMail, 30000);
   every(loadCal, 120000);
@@ -443,3 +451,5 @@ function startDialogs() {
   })();
   every(loadArchive, 60000);  // SPD-6 (paceLoop: once the modules have run, above)
 }
+export {applyTheme, handOver, homeShort, loadProjects, openClose, openCreate, openPicker, otherAgent, paintAgentSw,
+  renderPower, searchDone, startDialogs, taskId, taskRow, themeDoc, themePreview};

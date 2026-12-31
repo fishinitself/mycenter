@@ -1,3 +1,13 @@
+import Assignments from "./state/assignments.js";
+import Radar from "./state/radar.js";
+import {LANG, t} from "./i18n.js";
+import {$, CFG, CHIP_MENU, COLORS, actToast, ago, api, chipMenu, closeChipMenu, dotsBtn, el, every, gi, holdFocus,
+  icon, keepMenu, keyUrl, legendPick, menuRow, placeChipMenu, popMenu, prName, prRef, recapFresh, sesName, sesTitle,
+  toast, tsSec, waitsForMe} from "./util.js";
+import {RECAPS, askInApp, goTo, inApp, opApi, openSession, openingMsg, recapMark, snoozeUntil, splitKey, splitPr} from "./sessions.js";
+import {FRONT, LAST, MATCH, SEARCH, paintViewBtns, qHit, qWords, refresh, sessHit, setPanelCount, srcName} from "./board.js";
+import {CFGPROB, ccLaunch, openSettings} from "./settings.js";
+import {openCreate, openPicker} from "./dialogs.js";
 // ---- pull requests ----
 function whoList(w) { return (w || []).join(", "); }
 function prReason(r) {
@@ -368,7 +378,7 @@ const OBJ_OPEN = {pr: "rsOpenPr", issue: "rsOpenIssue", mail: "rsOpenMail", chat
 function objectOf(o) {
   const type = OBJ_OPEN[o.type] ? o.type : "item";
   const open = type === "chat" && (o.src === "teams" || o.kind === "teams") ? "rsOpenTeams" : OBJ_OPEN[type];
-  const related = (o.refs || []).filter(r => r.type === "issue" && r.key).map(r => [t("rsOpenTask", r.key), typeof keyUrl === "function" ? keyUrl(r.key) : ""])
+  const related = (o.refs || []).filter(r => r.type === "issue" && r.key).map(r => [t("rsOpenTask", r.key), keyUrl(r.key)])
     .filter(([, url]) => url);
   // M-0o (#627 M): what can be done with it, decided here once: an issue of the tracker the issue dialog sets up (Jira)
   // gets a session set up there; a failed build, Fix it; a Teams chat the board can write to, Reply
@@ -536,7 +546,7 @@ function rsWhyLine(o) {  // RAD-11g: what the row wants and why, in words, on to
   const said = !o.faded && o.checked && o.checked.why && ((o.checked.new_task ? t("rsWhy_task_mail") + ": " : "") + o.checked.why);  // RAD-5: the model's own words; RAD-2 task_mail
   // a faded row (RAD-7) says what became of it, not what it wanted
   // In work: whose it is and what that session waits for (its recap), so it is plain there is nothing for me
-  const by = o.inWork && rsSession(o), rcBy = by && typeof RECAPS !== "undefined" && RECAPS.get(by.entry.id), next = recapFresh(by, rcBy) && rcBy.next;  // M-0g: a stale recap says nothing
+  const by = o.inWork && rsSession(o), rcBy = by && RECAPS.get(by.entry.id), next = recapFresh(by, rcBy) && rcBy.next;  // M-0g: a stale recap says nothing
   // #87: one its session works on, here all the same, says why: news the session has not taken in, or it is snoozed
   const bs = !o.inWork && !o.faded && o.back && rsSession(o), back = bs && t("rsBack_" + o.back, sesName(bs));
   const wfor = o.inWork && o.waitOn && by && (o.wait.who ? t("rsWhy_waitFor", o.wait.who, sesName(by)) : t(o.waitOn === "person" ? "rsWhy_waitPerson" : "rsWhy_waitBuild", sesName(by)));
@@ -1098,7 +1108,7 @@ function renderRecaps(all, live) {
   refocus();
 }
 
-// G58 (#735): what this script does once at the page's start, called by main.js after every script is read
+// G58 (#735): what this script does once at the page's start, called by main.js once every module has run
 function startInbox() {
   every(() => { renderStrip(); renderInbox(); }, 30000);
   // Mirror the hovered or focused session across the two lists without moving either scroll position.
@@ -1112,3 +1122,8 @@ function startInbox() {
     for (const event of ["mouseover", "mouseout", "focusin", "focusout"]) $(from).addEventListener(event, highlight);
   }
 }
+export {CMD, PREVIEW, RS_ACTIONS, RS_FLIGHT, actionOf, askDone, assignWord, boardPreview, catDot, cloneGo, dismiss,
+  feedAsk, feedsOn, handedMark, hhmm, hideRef, ibFeed, inboxNeeds, isCmd, liveOwner, loadCal, loadFeeds, loadMail,
+  loadPrs, loadSuggest, mD, mailAsk, mailWhen, objectOf, ownersIndex, prAsk, prCatLabel, prD, prFixes, prNewSession,
+  prReason, prRed, prSeen, prShort, pvHighlight, radarList, radarRows, renderInbox, renderPrs, renderRecaps,
+  rowHanded, rsGo, sessionWaits, showRef, startInbox, tailName, teamsWrite};
