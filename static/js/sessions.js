@@ -1,3 +1,4 @@
+import {UP} from "./commands.js";
 import Assignments from "./state/assignments.js";
 import {AGENT_NAMES, LANG, agentWords, t} from "./i18n.js";
 import {CFG} from "./cfg.js";
@@ -5,11 +6,10 @@ import {$, COLORS, ago, api, askText, carriedTree, chipMenu, closeChipMenu, colo
   menuRow, prLabel, prName, recapFresh, renameBtn, sesKey, sesName, sesParts, sesTitle, sinceOf, toast,
   tsSec} from "./util.js";
 import {objTree, sumLine} from "./chips.js";
-import {mapSetFocus} from "./map.js";
-import {askDone, assignWord, prNewSession, renderPrs} from "./inbox.js";
-import {FRONT, LAST, NODES, VIEW, loadArchive, paceKick, pickView, refresh} from "./board.js";
-import {LIVE_IDS, renderArchive} from "./settings.js";
-import {handOver, openClose, openCreate, openPicker, otherAgent, searchDone} from "./dialogs.js";
+import {assignWord} from "./inbox.js";
+import {FRONT, LAST, NODES, VIEW} from "./board.js";
+import {LIVE_IDS} from "./settings.js";
+import {otherAgent} from "./dialogs.js";
 // ---- session properties ----
 function modelShort(m) { return (m || "").replace(/^claude-/, "").replace(/-(\d+)-(\d+)$/, " $1.$2").replace(/-(\d+)$/, " $1"); }
 function ctxWindow(m) {
@@ -40,8 +40,8 @@ function nameEl(x, tip = true) {
 function strandMark(sid, list) {
   const short = x => x.text.replace(/\s+/g, " ").slice(0, 60) + (x.text.length > 60 ? "…" : "");
   const act = (x, a) => api("/api/stranded", {sid, id: x.id, text: x.text, act: a}).then(r => {
-    if (a === "send") askDone(r, [], sid); else toast(t("strandDropped"));
-    refresh(); loadArchive();
+    if (a === "send") UP.askDone(r, [], sid); else toast(t("strandDropped"));
+    UP.refresh(); UP.loadArchive();
   }).catch(e => toast(e.message));
   return el("button", {class: "al al-strand", title: t("strandTip") + "\n" + list.map(short).join("\n"), onclick: ev => {
     ev.stopPropagation();
@@ -177,12 +177,12 @@ function openProps(s) {
 // #653: where to see a session, the one place the menu depends on the view: on the Board the map and unfold/fold;
 // on the map the Board (its card unfolded) and the focus. Never "show here" in the view it is opened in
 function whereItems(sid) {
-  if (VIEW === "map") return [[t("cmOnBoard"), () => showOnBoard(sid)], [t("mapFocusOn"), () => mapSetFocus("s:" + sid)]];
+  if (VIEW === "map") return [[t("cmOnBoard"), () => showOnBoard(sid)], [t("mapFocusOn"), () => UP.mapSetFocus("s:" + sid)]];
   return [[t("cmOnMap"), () => showOnMap(sid)], [t(OPEN.has(sid) ? "cmFold" : "cmUnfold"), () => toggle(sid)]];
 }
-function showOnMap(sid) { if (VIEW !== "map") pickView("map"); mapSetFocus("s:" + sid); }
+function showOnMap(sid) { if (VIEW !== "map") UP.pickView("map"); UP.mapSetFocus("s:" + sid); }
 function showOnBoard(sid) {
-  if (VIEW !== "board") pickView("board");
+  if (VIEW !== "board") UP.pickView("board");
   if (!OPEN.has(sid)) toggle(sid);
   setTimeout(() => { const c = document.querySelector(`[data-sid="${CSS.escape(sid)}"]`); if (c) c.scrollIntoView({block: "nearest"}); }, 0);
 }
@@ -190,7 +190,7 @@ function showOnBoard(sid) {
 function cardMenu(s, anchor) {
   const e = s.entry || {}, sid = e.id;
   const can = c => canDo(s, c);
-  const done = msg => () => { toast(t(msg)); refresh(); };
+  const done = msg => () => { toast(t(msg)); UP.refresh(); };
   const snooze = k => () => api("/api/snooze", {sid, until: k === "off" ? null : snoozeUntil(k)}).then(done("saved")).catch(x => toast(x.message));
   const colors = el("div", {class: "cm-colors"}, ...(CFG.colors || []).map(c => el("button", {class: "sw" + (c === e.color ? " on" : ""), title: c,
     style: "background:" + (COLORS[c] || c), onclick: ev => { ev.stopPropagation(); closeChipMenu(); api("/api/props", {sid, color: c}).then(done("saved")).catch(x => toast(x.message)); }})));
@@ -200,7 +200,7 @@ function cardMenu(s, anchor) {
     // the agent: open (what a click does, CARD-14), reply, its links on the map, fold
     [s.orphan ? t("resumeToAnswer") : t("cmOpen", agent), () => goTo(s)],
     can("send") || can("send_later") ? [t("cmReply", agent), () => replyTo(s)] : null,
-    otherAgent(s.agent) ? [t("handTo", AGENT_NAMES[otherAgent(s.agent)]), () => handOver(s, otherAgent(s.agent))] : null,  // AG-8
+    otherAgent(s.agent) ? [t("handTo", AGENT_NAMES[otherAgent(s.agent)]), () => UP.handOver(s, otherAgent(s.agent))] : null,  // AG-8
     ...whereItems(sid),  // #653: where to see it: the other view, and what this view does with it
     "-",  // the card: its name and color here; its task, note, model in Properties (#653)
     can("rename") ? [t("cmRename"), () => askText(t("newName"), s.name || "", n => api("/api/props", {sid, name: n}).then(done("renamed")))] : null,
@@ -209,7 +209,7 @@ function cardMenu(s, anchor) {
     "-",  // out of sight: snooze in one line (M-9), close
     s.snooze ? menuRow(t("snoozedUntil", hm), [[t("cmWake"), snooze("off")]])
       : menuRow(t("cmSnooze"), [[t("cmSnooze1h"), snooze("1h")], [t("cmSnooze3h"), snooze("3h")], [t("cmSnoozeTomorrow"), snooze("tomorrow")]]),
-    s.lane !== "busy" && (can("close") || can("leave")) ? [t("cmClose"), () => openClose(s)] : null]);
+    s.lane !== "busy" && (can("close") || can("leave")) ? [t("cmClose"), () => UP.openClose(s)] : null]);
 }
 function snoozeUntil(kind) {
   const d = new Date();
@@ -232,7 +232,7 @@ async function applyProps() {
     if ($("pNote").value.trim()) jobs.push(api("/api/note", {sid: e.id, text: $("pNote").value}));
     await Promise.all(jobs);
     $("dProps").close(); toast(jobs.length ? (s.lane === "busy" ? t("savedLater") : t("saved")) : t("nothingChanged"));
-    setTimeout(refresh, 800);
+    setTimeout(UP.refresh, 800);
   } catch (x) { toast(x.message); }
 }
 function textBlock(label, txt, cls = "") {
@@ -277,7 +277,7 @@ function keepOpen(open, liveIds) { return new Set([...open].filter(k => k.includ
 function collapseAll() {
   OPEN = new Set([...OPEN].filter(k => k.startsWith("grp:"))); CHAINS = new Set(); cardResize();
   try { localStorage.setItem("mc.chains", "[]"); } catch (_) {}
-  saveOpen(); NODES.clear(); refresh.local = true; refresh().finally(() => refresh.local = false); renderArchive(); renderPrs();
+  saveOpen(); NODES.clear(); UP.redraw(); UP.renderArchive(); UP.renderPrs();
 }
 // CARD-17: an open card grows no taller than it opened while its session writes on: a longer answer scrolls inside the
 // card, it does not push the cards below; a shorter one makes the card shorter, so it never stands half empty. The
@@ -307,7 +307,7 @@ function toggle(id) {
   } else OPEN.add(id);
   saveOpen();
   // SPD-6: only what shows the fold: the sessions, or an archive card; the Radar does not read it
-  if (String(id).startsWith("a:")) renderArchive(); else { refresh.local = true; refresh().finally(() => refresh.local = false); }
+  if (String(id).startsWith("a:")) UP.renderArchive(); else { UP.redraw(); }
 }
 let CHAINS = new Set();
 function setChains(x) { CHAINS = x; }
@@ -316,7 +316,7 @@ function toggleChain(k) {
   cardResize(k.split("|")[0]);
   CHAINS.has(k) ? CHAINS.delete(k) : CHAINS.add(k);
   try { localStorage.setItem("mc.chains", JSON.stringify([...CHAINS])); } catch (_) {}
-  refresh.local = true; refresh().finally(() => refresh.local = false);
+  UP.redraw();
 }
 const chainOpen = id => [...CHAINS].some(k => k.startsWith(id + "|"));
 function phase(ms) { return -(Date.now() % ms) + "ms"; }
@@ -327,7 +327,7 @@ function openOwn(o) {  // {sid, live, name}: the session an issue got of its own
 // a new session for an issue of this one: the usual dialog, with a handoff from this session in its extra text, this
 // session's folder offered, and the handoff a fork of this session writes put in when it comes (unless the text was edited)
 async function splitKey(sid, key) {
-  openPicker(); await openCreate(key);
+  UP.openPicker(); await UP.openCreate(key);
   if (!$("dJira").open || $("jGo").dataset.key !== key) return;
   await fillHandoff(sid, key, $("jExtra"), $("jHandoff"), () => $("dJira").open && $("jGo").dataset.key === key, cwd => { if (cwd && !$("jCwd").value) $("jCwd").value = cwd; });
 }
@@ -336,7 +336,7 @@ async function splitPr(sid, pr) {
   const label = prName(pr);
   $("spTitle").textContent = t("splitPrTitle", label); $("spText").value = ""; $("spGo").onclick = async () => {
     $("spGo").disabled = true;
-    try { if (await prNewSession(pr, undefined, $("spText").value)) $("dSplit").close(); } finally { $("spGo").disabled = false; }
+    try { if (await UP.prNewSession(pr, undefined, $("spText").value)) $("dSplit").close(); } finally { $("spGo").disabled = false; }
   };
   $("dSplit").showModal();
   await fillHandoff(sid, pr.url, $("spText"), $("spNote"), () => $("dSplit").open && $("spTitle").textContent === t("splitPrTitle", label));
@@ -405,7 +405,7 @@ async function askInApp(r) {  // the session is in the Claude app: the text goes
   let copied = r.agent === "codex";  // CX-9: Codex's text waits in the ChatGPT app's input box: nothing to copy
   if (!copied) try { await navigator.clipboard.writeText(r.text); copied = true; } catch (_) {}
   // ASG-23 (#772): copied only once the clipboard took it; refused, the task waits on the session's card to copy again
-  if (r.assignment) api("/api/assignments/copied", {id: r.assignment.id, ok: copied}).then(() => refresh()).catch(() => {});
+  if (r.assignment) api("/api/assignments/copied", {id: r.assignment.id, ok: copied}).then(() => UP.refresh()).catch(() => {});
   if (r.app_id) goTo({app_id: r.app_id});  // a reopened session: the server already asked the app to open it
   if (r.agent === "codex") return toast(t("askInCodex"));
   toast(copied ? t("askInApp") : t("askInAppNoCopy"));
@@ -575,7 +575,7 @@ function cardClick(go) {  // selecting text is not a click; a link, a button and
     if (ev.target.closest("a, button, .tog, .chips, .sumline, .otree, details, summary, input, select, textarea")) return;
     if (String(getSelection())) return;
     go(ev);
-    if ($("q").value.trim()) setTimeout(searchDone);
+    if ($("q").value.trim()) setTimeout(UP.searchDone);
   };
 }
 // AG-1 (#431): a closed session says its agent as a live one does (Claude's say nothing)
@@ -599,19 +599,19 @@ function archCard(e) {
        nameEl(e), archAgentTag(e),
        e.handover ? handMark() : null,
        el("span", {class: "state", style: "color:var(--muted)", text: ago(Date.now() / 1000 - tsSec(e.last_ts)) + " " + t("ago")}),
-       el("span", {class: "cact"}, renameBtn(e.id, e.title, loadArchive),
+       el("span", {class: "cact"}, renameBtn(e.id, e.title, UP.loadArchive),
          e.caps && !e.caps.includes("fork") ? null : el("button", {class: "icon", title: t("fork") + ": " + t("forkTip"), "aria-label": t("fork"), onclick: ev => { ev.stopPropagation();
            opApi("/api/resume", {sid: e.id, fork: true}, {kind: "fork", title: sesTitle(e, true)}).then(() => toast(t("openingFork"))).catch(x => toast(x.message)); }}, icon("copy")),
          otherAgent(e.agent) ? el("button", {class: "icon", title: t("handTo", AGENT_NAMES[otherAgent(e.agent)]), "aria-label": t("handTo", AGENT_NAMES[otherAgent(e.agent)]),
-           onclick: ev => { ev.stopPropagation(); handOver({entry: e, agent: e.agent, name}, otherAgent(e.agent)); }}, icon("swap")) : null,  // AG-8
-         noteBtn(e.id, loadArchive))),
+           onclick: ev => { ev.stopPropagation(); UP.handOver({entry: e, agent: e.agent, name}, otherAgent(e.agent)); }}, icon("swap")) : null,  // AG-8
+         noteBtn(e.id, UP.loadArchive))),
     e.caps && !e.caps.includes("resume") ? null : resumeOrHand(e.id, name, e.caps, !!e.handover, resume),
     textBlock(t("note"), notes),
     textBlock(t("whereStopped"), e.away),
     textBlock(AGENT_NAMES[e.agent] || "Claude", e.last_text, "claude"),  // AG-5: each closed session says its agent (#333)
     objTree({entry: e, tree: e.tree}, new Set(), "a:" + e.id),  // CARD-10
     el("div", {class: "meta", text: e.short + " · " + e.n_prompts + " " + t("prompts")}),
-    e.place ? placeRemoveBtn(e.place, loadArchive) : null);
+    e.place ? placeRemoveBtn(e.place, UP.loadArchive) : null);
 }
 // ---- slow session operations: new, open, fork, close show their steps until the session is live (or gone) ----
 // The page names the operation (the request's "op"); the server records the steps it goes through (GET /api/ops); after
@@ -623,7 +623,7 @@ function opApi(path, body, o) {
   if (inApp() && o.kind !== "close") return api(path, body);  // the app opens it, and the board does not learn its id
   const id = "op" + Math.random().toString(36).slice(2, 10);
   const op = {id, ...o, before: new Set(LIVE_IDS), started: Date.now(), state: "running", steps: []};
-  OPS.set(id, op); opsChanged(); opsPoll(); paceKick();  // SPD-6: 1 s while it runs
+  OPS.set(id, op); opsChanged(); opsPoll(); UP.paceKick();  // SPD-6: 1 s while it runs
   return api(path, {...body, op: id}).then(r => {
     if (r && r.result === "gone") { OPS.delete(id); opsChanged(); return goneAsk(r.gone, o).then(restore => opApi(path, {...body, restore}, o)); }
     if (r && (r.result === "choose_dir" || r.result === "in_app" || (o.kind !== "close" && o.kind !== "open" && !r.sid && o.kind !== "fork"))) { OPS.delete(id); opsChanged(); return r; }
@@ -674,7 +674,7 @@ function opsPoll() {  // the server's steps, while a request runs
     opsPaint();
   }, 700);
 }
-function opsChanged() { opsPaint(); refresh.local = true; refresh().finally(() => refresh.local = false); }
+function opsChanged() { opsPaint(); UP.redraw(); }
 const opStart = op => op.sid && LAST && LAST.starting && LAST.starting[op.sid];  // S-21: what its tab shows
 const opStepText = op => {
   if (op.state === "failed") return t("opFailed", op.error || "?");

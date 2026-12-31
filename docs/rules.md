@@ -2856,12 +2856,14 @@ ARCH-18. **The board's files are UTF-8 on every system** (#770). No `open()` in 
         written by `config.private_open` (UTF-8 by itself) and read by `config.read_open`, which also reads an older
         board's file in the Windows code page so nothing is lost; files of others (Claude's settings, plugin.json) are
         opened as UTF-8. A test reads every module's `open()` calls.
-ARCH-19. **The page stands on a base that imports no view** (#745). `cfg.js` (the config as the page has it) imports
-        nothing, `i18n.js` only `cfg.js`, `util.js` only those two and the state modules: so the base can be read and
-        tested alone, and a change in a view never reaches it. What draws a card's objects for the views (chips, the
-        summary line, the tree, the pipeline) is `chips.js`, a view. The views still import each other in one cycle:
-        check_page knows its members, and it may only shrink (a new member, a new cycle, or a smaller one not written
-        down fails), until G61 ends it.
+ARCH-19. **The page stands in layers** (#745). The base imports no view: `cfg.js` (the config as the page has it) and
+        `commands.js` import nothing, `i18n.js` only `cfg.js`, `util.js` only those and the state modules; so the base
+        can be read and tested alone, and a change in a view never reaches it. The views stand in an order, lowest
+        first: sessions, inbox, chips, board, dialogs, map, search, settings. A view imports from those below it; to
+        draw, open or load what a view above it owns, it asks through `commands.js` (`UP.refresh()`, `UP.openCreate()`):
+        verbs only, never data, one list of them, each wired once to its owner by `main.js` before any script starts
+        (one not wired says so). check_page knows each name that still goes up, and the list may only shrink (an
+        import up not on it, or one on it that is gone, fails); empty, the views have no cycle (G61).
 ARCH-16. **Each document has one job.** `docs/rules.md` says what the board does now, every rule tied to a test
         (`tests/test_spec.py`); `docs/architecture.md` describes how it is built and how data flows; Issues hold defects
         and work to do; `CLAUDE.md` says how to work on the code and points to these rules; `docs/ROADMAP.md` says what
@@ -2881,4 +2883,4 @@ G1–G40, G42 (the security rules, epic #207), G44 (the agent layer: the page by
 | G48 | AG-6, CX-9 | Codex sessions in Terminal and tmux are tested up to the driver's call (the command line it gets), not in a real terminal; iTerm2 was checked by hand (#379) | #622 |
 | G50 | SRC-13 | Gitea and Teams are not list sources yet: Gitea's issues and pull requests, Teams' message search (#468) | #468 |
 | G51 | SRC-13 | A list judges what waits for me only in Jira's and GitHub's items and in the pull requests the board reads (SRC-14): Slack's and Linear's items, GitLab's issues and the pull requests the board does not read have no judgment yet; only Jira, GitHub, Slack, Linear and GitLab offer ready-made choices (Bitbucket's projects and repositories not yet) | #623 |
-| G61 | ARCH-9, ARCH-11, ARCH-19 | The session's and the object's presentation models (`sesKey`, `sesName`, `stateOf`, `objectOf`, …) still sit in the views' scripts, and the views import each other in one cycle of eight: the end state is state modules with no DOM and no words, and no cycle | #745 |
+| G61 | ARCH-9, ARCH-11, ARCH-19 | The session's and the object's presentation models (`sesKey`, `sesName`, `stateOf`, `objectOf`, …) still sit in the views' scripts, and views still import from views above them (the page's state, the models, the Settings' setters: check_page's UPWARD): the end state is state modules with no DOM and no words, and UPWARD empty | #745 |

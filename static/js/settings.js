@@ -1326,8 +1326,15 @@ function renderArchive() {
 }
 
 // G58 (#735): what this script does once at the page's start, called by main.js once every module has run
+// the Settings window's own buttons, and #settings[=tab] in the address (for screenshots and links)
+function wireSettingsOpen() {
+  $("bSettings").onclick = () => openSettings().catch(x => toast(x.message));
+  $("sSave").onclick = saveSettings;
+  if (location.hash.startsWith("#settings")) setTimeout(() => openSettings().then(() => { const tb = location.hash.split("=")[1]; if (tb) { setSettingsTab(["questions", "issues", "attention"].includes(tb) ? "lists" : tb); drawSettings(); } }), 800);
+}
 function startSettings() {
   wirePlace();
+  wireSettingsOpen();
   $("dSettings").addEventListener("close", () => {
     diffHide();
     const saved = SSAVED;
@@ -1336,5 +1343,5 @@ function startSettings() {
     else boardPreview(null);  // saved: the draft stays until the board places the items so itself (no flash of the old places)
   });
 }
-export {CFGPROB, CFGVER, LIVE_IDS, applyConfig, ccLaunch, drawSettings, openSettings, renderArchive, saveSettings,
-  setCfgNews, setCfgProb, setCfgVer, setLiveIds, setSettingsTab, startSettings};
+export {CFGPROB, CFGVER, LIVE_IDS, applyConfig, ccLaunch, openSettings, renderArchive, setCfgNews, setCfgProb,
+  setCfgVer, setLiveIds, startSettings};

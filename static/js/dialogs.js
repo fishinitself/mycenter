@@ -1,12 +1,12 @@
+import {UP} from "./commands.js";
 import {AGENT_NAMES, I18N, LANG, applyStatic, setLang, t} from "./i18n.js";
 import {CFG, setCfg} from "./cfg.js";
 import {$, COLORS, api, chipMenu, el, every, gi, icon, prLabel, sesName, toast} from "./util.js";
 import {PROPS, applyProps, askInApp, collapseAll, goTo, opApi, openLabels, openProps, openSession, openingMsg, queued} from "./sessions.js";
 import {cloneGo, hhmm, isCmd, loadCal, loadFeeds, loadMail, loadPrs, objectOf, renderPrs, teamsWrite} from "./inbox.js";
 import {FRONT, LAST, NODES, SEARCH, applySections, checkSources, fitViewSw, loadArchive, paceLoop, paintViewBtns,
-  pickView, qWords, refresh, runSearch, setFront, setQBack, setSide, viewMenu} from "./board.js";
-import {drawSettings, openSettings, renderArchive, saveSettings, setSettingsTab} from "./settings.js";
-import {openFind} from "./search.js";
+  pickView, qWords, redraw, refresh, runSearch, setFront, setQBack, setSide, viewMenu} from "./board.js";
+
 // dialogs
 function wireClose() { document.querySelectorAll("[data-close]").forEach(b => b.onclick = () => b.closest("dialog").close()); }
 async function loadProjects() {
@@ -256,7 +256,7 @@ function wireSearchKeys() {
     if (free && ["1", "2"].includes(ev.key)) { ev.preventDefault(); pickView(["board", "map"][+ev.key - 1]); return; }  // PANE-7
     if (free && ev.key === "\\") { ev.preventDefault(); setSide(document.documentElement.dataset.side === "off"); return; }
     if (((free && ev.key === "/") || (isCmd(ev) && ev.key.toLowerCase() === "k")) && !document.querySelector("dialog[open]")) {
-      ev.preventDefault(); openFind();
+      ev.preventDefault(); UP.openFind();
     }
   });
 }
@@ -356,7 +356,6 @@ function hashActions() {
   if (location.hash === "#chains" || location.hash === "#ungroup") setTimeout(() => document.querySelector('.chain button')?.click(), 2500);
   if (location.hash === "#props") setTimeout(() => LAST && LAST.live[0] && openProps(LAST.live[0]), 2500);
   if (location.hash.startsWith("#create=")) setTimeout(() => { openPicker(); openCreate(location.hash.slice(8)); }, 800);
-  if (location.hash.startsWith("#settings")) setTimeout(() => openSettings().then(() => { const tb = location.hash.split("=")[1]; if (tb) { setSettingsTab(["questions", "issues", "attention"].includes(tb) ? "lists" : tb); drawSettings(); } }), 800);
   if (location.hash === "#tasks") setTimeout(() => openPicker(), 500);
   if (location.hash === "#ungroup") setTimeout(() => document.querySelector('.pipe-sub a')?.click(), 4000);
 }
@@ -425,24 +424,22 @@ function startDialogs() {
     }
   };
   api("/api/config").then(c => { setCfg(c); applyTheme(c.theme); openLabels(); paintAgentSw();
-    if (c.language && I18N[c.language] && c.language !== LANG) { setLang(c.language); applyStatic(); renderPrs(); } if (LAST) { NODES.clear(); refresh(); } renderArchive(); }).catch(() => {});
+    if (c.language && I18N[c.language] && c.language !== LANG) { setLang(c.language); applyStatic(); renderPrs(); } if (LAST) { NODES.clear(); refresh(); } UP.renderArchive(); }).catch(() => {});
   applyStatic(); applySections();
   // full screen: the board alone on the display; Esc or the same button leaves it
   $("bFull").onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(x => toast(x.message));
   $("bCollapse").append(icon("collapse"));
   $("bCollapse").onclick = () => collapseAll();
   paintViewBtns();
-  $("bSettings").onclick = () => openSettings().catch(x => toast(x.message));
   $("bPower").onclick = () => {
     if (LAST && LAST.power) return powerOn();
     if (LAST && LAST.live.length) powerAsk(LAST.live);
   };
-  $("sSave").onclick = saveSettings;
   $("bCheck").onclick = () => checkSources();  // RAD-19: every source is read now; the button spins until they are
   { const q0 = new URLSearchParams(location.search).get("q"); if (q0) $("q").value = q0; }  // ?q=... opens the board with a search
   // ASG-21, ASG-22: the first loads and the state's polling start here, once every module has run (main.js)
   loadArchive(); loadProjects(); loadPrs(); loadCal(); loadMail(); setTimeout(loadFeeds, 1500); paceLoop();
-  hashActions();  // #chains, #props, #create=, #settings, #tasks, #ungroup: for screenshots and links
+  hashActions();  // #chains, #props, #create=, #tasks, #ungroup: for screenshots and links (#settings: settings.js)
   if ($("q").value.trim()) setTimeout(runSearch, 1500);
   every(loadMail, 30000);
   every(loadCal, 120000);
@@ -455,7 +452,7 @@ function startDialogs() {
         if (f.tty !== FRONT.tty || !!f.front !== !!FRONT.front) {
           await released();
           setFront(f);
-          if (LAST) { LAST.front = f; refresh.local = true; await refresh(); refresh.local = false; }
+          if (LAST) { LAST.front = f; await redraw(); }
         }
       } catch (_) { await new Promise(r => setTimeout(r, 3000)); }
     }

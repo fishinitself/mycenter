@@ -1,3 +1,4 @@
+import {UP} from "./commands.js";
 import Assignments from "./state/assignments.js";
 import Radar from "./state/radar.js";
 import {LANG, t} from "./i18n.js";
@@ -6,9 +7,9 @@ import {$, CHIP_MENU, COLORS, actToast, ago, api, chipMenu, closeChipMenu, dotsB
   keepMenu, keyUrl, legendPick, menuRow, placeChipMenu, popMenu, prName, prRef, recapFresh, sesName, sesTitle, toast,
   tsSec, waitsForMe} from "./util.js";
 import {RECAPS, askInApp, goTo, inApp, opApi, openSession, openingMsg, recapMark, snoozeUntil, splitKey, splitPr} from "./sessions.js";
-import {FRONT, LAST, MATCH, SEARCH, paintViewBtns, qHit, qWords, refresh, sessHit, setPanelCount, srcName} from "./board.js";
-import {CFGPROB, ccLaunch, openSettings} from "./settings.js";
-import {openCreate, openPicker} from "./dialogs.js";
+import {FRONT, LAST, MATCH, SEARCH, qHit, qWords, sessHit, srcName} from "./board.js";
+import {CFGPROB} from "./settings.js";
+
 // ---- pull requests ----
 function whoList(w) { return (w || []).join(", "); }
 function prReason(r) {
@@ -94,7 +95,7 @@ async function prAsk(pr, cloneTo, sid, again, row) {  // sid: the session picked
   if (!r) return false;
   if (r.no_clone) return askClone(r, d => prAsk(pr, d, sid, again));
   askDone(r, pr.sessions, sid);
-  setTimeout(() => { refresh(); loadPrs(); }, 1500);
+  setTimeout(() => { UP.refresh(); loadPrs(); }, 1500);
   return true;
 }
 function prShort(pr) {  // "#298: Needs Work, 1 thread"
@@ -115,7 +116,7 @@ const seenNow = (o, did) => Radar.seenNow(o, did);
 function sessionPrs(sid) { return Radar.allPrs().filter(p => liveOwner(p) === sid && !seenNow(p, prD(p).did)); }
 function renderPrs() { if (Radar.getPrs()) renderInbox(); }
 async function loadPrs() {
-  try { Radar.setPrs(await api("/api/prs")); renderPrs(); refresh.local = true; await refresh(); refresh.local = false; } catch (_) {}
+  try { Radar.setPrs(await api("/api/prs")); renderPrs(); await UP.redraw(); } catch (_) {}
 }
 
 // ---- questions in Jira (like PRs) ----
@@ -204,7 +205,7 @@ function renderStrip() {
   // a free window shows its label only where it fits; the tooltip keeps it
   requestAnimationFrame(() => bar.querySelectorAll(".dfree").forEach(f => { if (f.scrollWidth > f.clientWidth + 1) f.textContent = ""; }));
 }
-async function loadCal() { try { Radar.setCal(await api("/api/calendar")); renderStrip(); renderInbox(); refresh.local = true; await refresh(); refresh.local = false; } catch (_) {} }
+async function loadCal() { try { Radar.setCal(await api("/api/calendar")); renderStrip(); renderInbox(); await UP.redraw(); } catch (_) {} }
 
 // ---- mail: never marked read; delete (to Deleted Items) and flag only on request ----
 function mailWhen(m) { return ago(Date.now() / 1000 - tsSec(m.received)); }
@@ -228,7 +229,7 @@ function whyBtn(kind, query, label) {  // "?": why is this here, or "this is not
 // "why is this here", or "this is not right": a Claude session explains it, or makes a rule for items like it
 function attnActs(kind, query, label) {
   const l = (label || "").length > 70 ? label.slice(0, 69) + "…" : label;
-  const go = (ask, ctx) => () => { $("attnMenu") && $("attnMenu").remove(); ccLaunch(ask, ctx); };
+  const go = (ask, ctx) => () => { $("attnMenu") && $("attnMenu").remove(); UP.ccLaunch(ask, ctx); };
   return {why: go(t("whyAsk", l), t("whyCtx", kind, query, label)),
     rule: a => go(t("ruleAsk_" + a, l), t("ruleCtx", kind, query, label, a) + (kind === "mail" ? " " + t("ruleCtxMail") : ""))};
 }
@@ -262,7 +263,7 @@ function mailAskBtn(m, primary) {
 function mailAsk(m, sid, row) {  // sid: the session picked (W-1), "new", or none for the best one; true when the task went
     return api("/api/mail/ask", {id: m.id, sid, row}).then(async r => {
       if (r.result === "choose_dir") {
-        if (r.key) { openPicker(); await openCreate(r.key); $("jExtra").value = r.text; }
+        if (r.key) { UP.openPicker(); await UP.openCreate(r.key); $("jExtra").value = r.text; }
         else { $("nCwd").value = ""; $("nPlace").checked = true; $("nGo").dataset.key = ""; $("nName").value = (m.subject || "").slice(0, 80); $("nPrompt").value = r.text; $("dNew").showModal(); }
         toast(t("needDir")); return false;
       }
@@ -271,7 +272,7 @@ function mailAsk(m, sid, row) {  // sid: the session picked (W-1), "new", or non
     }).catch(x => { toast(x.message); return false; });
 }
 function renderMail() { if (Radar.getMail()) renderInbox(); }
-async function loadMail() { try { Radar.setMail(await api("/api/mail")); renderMail(); refresh.local = true; await refresh(); refresh.local = false; } catch (_) {} }
+async function loadMail() { try { Radar.setMail(await api("/api/mail")); renderMail(); await UP.redraw(); } catch (_) {} }
 
 // ---- inbox: everything that is not a session, as two-line rows, with tabs ----
 // a row's reasons: the platform's merge check is left out when "Waiting for" names the same people already
@@ -318,10 +319,10 @@ function ibCal(e) {
 const prD = pr => ({did: "pr:" + pr.key, dsig: String(pr.updated)});
 const mD = m => ({did: "m:" + m.id, dsig: ""});
 function hideRef(sid, ref, off) {
-  api("/api/hide_ref", off ? {sid, off: true} : {sid, ref}).then(() => refresh()).catch(x => toast(x.message));
+  api("/api/hide_ref", off ? {sid, off: true} : {sid, ref}).then(() => UP.refresh()).catch(x => toast(x.message));
 }
 function showRef(sid, ref) {  // CARD-12: one hidden object shown again
-  api("/api/hide_ref", {sid, ref, show: true}).then(() => refresh()).catch(x => toast(x.message));
+  api("/api/hide_ref", {sid, ref, show: true}).then(() => UP.refresh()).catch(x => toast(x.message));
 }
 function allDismissed() {  // every item marked seen, wherever it was shown, for the "removed" pill: the server's list
   const top = radarTop(), out = radarSeen().filter(o => Radar.pendingOf(o.did) !== false);
@@ -331,8 +332,8 @@ function allDismissed() {  // every item marked seen, wherever it was shown, for
 const isDismissed = o => Radar.isDismissed(o);
 function dismiss(o, off) {
   Radar.mark(o, off);  // RAD-14: shown so at once, until the server has it
-  renderInbox(); refresh.local = true; refresh().finally(() => refresh.local = false);
-  api("/api/dismiss", {id: o.did, sig: o.dsig, off: !!off, ...(o.attn ? {source: o.attn[3], attn_id: o.attn[1]} : {})}).then(() => refresh()).catch(x => toast(x.message)).finally(() => { Radar.settled(o.did); renderInbox(); });
+  renderInbox(); UP.redraw();
+  api("/api/dismiss", {id: o.did, sig: o.dsig, off: !!off, ...(o.attn ? {source: o.attn[3], attn_id: o.attn[1]} : {})}).then(() => UP.refresh()).catch(x => toast(x.message)).finally(() => { Radar.settled(o.did); renderInbox(); });
 }
 // ---- feeds in the common item format (GET /api/feed/<name>), drawn from their items alone ----
 async function loadFeeds() {
@@ -358,7 +359,7 @@ let PV_HL = null;    // {rks: Set, gs: Set} the items and pills to point at; eve
 const pvMoved = o => !!(PREVIEW && o.rk && PREVIEW.moved.has(o.rk));
 function boardPreview(p) {  // the column and the session cards (they hold the items of their keys) both follow it
   PREVIEW = p; if (!p) PV_HL = null; renderInbox();
-  refresh.local = true; refresh().finally(() => refresh.local = false);
+  UP.redraw();
 }
 function pvHighlight(h, scroll) {
   PV_HL = h && (h.rks.size || h.gs.size) ? h : null;
@@ -411,7 +412,7 @@ function teamsReply(it) {
     toast(t("teamsConfirmHint"));
     try {
       const r = await api("/api/teams/send", {id: it.id, text});
-      if (r.sent) { d.close(); toast(t("teamsSent")); refresh(); } else toast(t("teamsNotSent"));
+      if (r.sent) { d.close(); toast(t("teamsSent")); UP.refresh(); } else toast(t("teamsNotSent"));
     } catch (x) { toast(x.message); }
     $("trSend").disabled = false;
   };
@@ -460,7 +461,7 @@ function feedAsk(name, it, sid, row) {  // sid: the session picked (W-1), "new",
 }
 function listSeen(it) {  // a list's item was opened: its news is not new any more; one that only came to me leaves the top (RAD-8)
   if (!it.fresh && !it.opens) return;
-  it.fresh = false; api("/api/lists/seen", {id: it.id, sig: it.sig}).then(() => { renderInbox(); refresh(); }).catch(() => {});
+  it.fresh = false; api("/api/lists/seen", {id: it.id, sig: it.sig}).then(() => { renderInbox(); UP.refresh(); }).catch(() => {});
 }
 function listSessionBtn(it) {  // as a question: its session, or a new one for its Jira key
   if ((it.sessions || []).length) return sessionMenuBtn(it.sessions, {seen: () => listSeen(it), ask: sid => feedAsk("lists", it, sid),
@@ -469,7 +470,7 @@ function listSessionBtn(it) {  // as a question: its session, or a new one for i
   return objectOf(it).issue ? el("button", {text: t("prSession"), onclick: ev => { ev.stopPropagation(); issueFor("lists", it); }}) : null;
 }
 async function issueFor(name, it) {  // W-3: a new session for the item's issue, set up in the dialog, with the item's words in it
-  openPicker(); await openCreate(it.key);
+  UP.openPicker(); await UP.openCreate(it.key);
   const r = await api("/api/feed/ask", {feed: name, id: it.id, draft: true}).catch(() => null);
   if (r && r.text && !$("jExtra").value) { $("jExtra").value = r.text; $("jGo").dataset.src = r.src || ""; }  // SRC-12, G45
 }
@@ -536,7 +537,7 @@ function approveMenu(o, row) {
     if (r.error) return toast(r.error);
     toast(t(input ? "rsProceeded" : "rsApproved", it.conf || it.title));
     try { Radar.setFeed(o.decide.feed, await api("/api/feed/" + o.decide.feed)); } catch (_) {}  // the row goes at once
-    renderInbox(); refresh();
+    renderInbox(); UP.refresh();
   }], [t("rsApproveNo"), () => {}]]);
   if (CHIP_MENU) CHIP_MENU.menu.classList.add("rs-menu");
 }
@@ -669,8 +670,8 @@ const fxName = l => l.sender ? t("fxSender", l.sender) : l.by && l.in ? t("fxByI
 async function fixApply(c) {
   const name = fxName(c.label), r = await api("/api/fix/apply", {patch: c.patch, why: t("fxWhy", name)}).catch(x => ({error: x.message}));
   if (r.error || !r.id) return toast(r.error || t("fxNothing"));
-  actToast(t("fxDone", name), t("ccUndo"), () => api("/api/cc/undo", {id: r.id}).then(() => { toast(t("ccUndone")); refresh(); }).catch(x => toast(x.message)));
-  refresh();
+  actToast(t("fxDone", name), t("ccUndo"), () => api("/api/cc/undo", {id: r.id}).then(() => { toast(t("ccUndone")); UP.refresh(); }).catch(x => toast(x.message)));
+  UP.refresh();
 }
 // CFG-27: the board's proposal, one at a time, as a quiet line at the head of the Radar: Apply (its effect on the strip
 // beside it, then Undo) or Claude, and "Not now" (a week)
@@ -698,10 +699,10 @@ function suggestLine() {
       const r = await api("/api/suggest/apply", {id: s.id, why: text}).catch(x => ({error: x.message}));
       SUGGEST = null; renderInbox(); loadSuggest(true);
       if (r.error || !r.id) return toast(r.error || t("fxNothing"));
-      actToast(t("sgDone", text), t("ccUndo"), () => api("/api/cc/undo", {id: r.id}).then(() => { toast(t("ccUndone")); refresh(); }).catch(x => toast(x.message)));
-      refresh(); }]
-    : [t("sgAsk"), () => s.kind === "fail" ? ccLaunch(t("sgAskFail", srcName({name: a.source})), t("sgCtxFail", srcName({name: a.source}), new Date(a.since * 1000).toLocaleString(LANG), a.error))
-      : ccLaunch(t("sgAskEmpty", a.list), t("sgCtxEmpty", a.list, a.days))];
+      actToast(t("sgDone", text), t("ccUndo"), () => api("/api/cc/undo", {id: r.id}).then(() => { toast(t("ccUndone")); UP.refresh(); }).catch(x => toast(x.message)));
+      UP.refresh(); }]
+    : [t("sgAsk"), () => s.kind === "fail" ? UP.ccLaunch(t("sgAskFail", srcName({name: a.source})), t("sgCtxFail", srcName({name: a.source}), new Date(a.since * 1000).toLocaleString(LANG), a.error))
+      : UP.ccLaunch(t("sgAskEmpty", a.list), t("sgCtxEmpty", a.list, a.days))];
   return el("div", {class: "rs-suggest"}, el("span", {class: "sg-i", text: "💡"}), el("span", {text}),
     s.effect ? el("span", {class: "sg-eff", text: t("sgEffect", fxEff(s.effect))}) : null,
     el("button", {class: "link", text: go[0], onclick: go[1]}),
@@ -709,7 +710,7 @@ function suggestLine() {
       SUGGEST = null; renderInbox(); api("/api/suggest/quiet", {id: s.id}).then(() => loadSuggest(true)).catch(x => toast(x.message)); }}));
 }
 function putOff(o, kind) {  // RAD-7 "Later": until a time (snoozeUntil, as a session's), or back now (null)
-  api("/api/later", kind ? {id: o.did, sig: o.dsig, until: snoozeUntil(kind)} : {id: o.did, off: true}).then(() => refresh()).catch(x => toast(x.message));
+  api("/api/later", kind ? {id: o.did, sig: o.dsig, until: snoozeUntil(kind)} : {id: o.did, off: true}).then(() => UP.refresh()).catch(x => toast(x.message));
 }
 function rsSessionMark(o) {  // a dot in the session's color: a live session works on it (RAD-7 "In work")
   const s = rsSession(o);
@@ -937,8 +938,8 @@ function radarSetup(showHelp) {
     el("div", {class: "onb-t", text: t("onbTitle")}),
     showHelp ? el("div", {class: "meta", text: t("onbText")}) : null,
     el("div", {class: "onb-actions"},
-      showHelp ? el("button", {class: "primary", text: t("onbBtn"), onclick: () => ccLaunch(t("onbAsk"), "first setup: no active Radar sources", true)}) : null,
-      el("button", {class: "mini", text: t("onbManual"), onclick: () => openSettings("sources").catch(x => toast(x.message))}),
+      showHelp ? el("button", {class: "primary", text: t("onbBtn"), onclick: () => UP.ccLaunch(t("onbAsk"), "first setup: no active Radar sources", true)}) : null,
+      el("button", {class: "mini", text: t("onbManual"), onclick: () => UP.openSettings("sources").catch(x => toast(x.message))}),
       showHelp ? el("button", {class: "mini", text: t("onbLater"), onclick: () => {
         try { localStorage.setItem("mc.onbOff", "1"); } catch (_) {}
         renderInbox();
@@ -958,11 +959,11 @@ function renderInbox() {
   const unread = !sources || sources.some(s => !s.ts);
   const loadingRows = !q && radar && (radar.top || []).some(r => !r.old && !radarObj(r));
   const inactive = sources && !sources.length && !CFGPROB.length;
-  setPanelCount("radar", needs.length);
+  UP.setPanelCount("radar", needs.length);
   $("nNeeds").textContent = !needs.length && (inactive || unread || failed || loadingRows) ? "" : needs.length;
   // #87: what waits long is not in the count, but beside it: "+N", a click opens that tail
   if (olds.length && !inactive && rsHasTail("long")) $("nNeeds").append(el("button", {class: "n-long", text: "+" + olds.length, title: t("rsLongN", olds.length), onclick: ev => { ev.stopPropagation(); openLong(); }}));
-  paintViewBtns();
+  UP.paintViewBtns();
   // RAD-7: done and seen stay on the strip, faded, until they pass its end
   const shown = new Set(needs.map(o => o.did));
   const faded = hideDone ? [] : [...radarList("done").filter(o => !shown.has(o.did)).map(o => ({...o, faded: "done"})),
@@ -1014,7 +1015,7 @@ function renderInbox() {
   $("ibTs").title = errs.length ? errs.join("\n") : status;  // the line is cut to fit: the whole error on hover
   $("lNeeds").closest(".colinbox").classList.toggle("pv-on", !!PREVIEW);
   if (PV_HL) pvHighlight(PV_HL);
-  if (errs.length) $("ibTs").append(" ", el("button", {class: "cc-btn", text: t("ccAsk"), title: t("ccErrTip"), onclick: () => ccLaunch(t("ccFixErr"), t("ccCtxErr", errs.join(" · ")))}));
+  if (errs.length) $("ibTs").append(" ", el("button", {class: "cc-btn", text: t("ccAsk"), title: t("ccErrTip"), onclick: () => UP.ccLaunch(t("ccFixErr"), t("ccCtxErr", errs.join(" · ")))}));
   refocus(); keepMenu();
 }
 
@@ -1074,7 +1075,7 @@ function renderRecaps(all, live) {
   box.dataset.sig = sig;
   const redraw = () => { box.dataset.sig = ""; renderRecaps(all, live); };
   const empty = !all.length;
-  setPanelCount("recaps", 0);  // REC-10 (#605): nothing to read off: no badge
+  UP.setPanelCount("recaps", 0);  // REC-10 (#605): nothing to read off: no badge
   $("nRecaps").textContent = items.length;
   if (!items.length) return box.replaceChildren(el("div", {class: "empty", text: t(empty ? "rcEmpty" : "nothingFound")}));
   const hm = at => new Date(at * 1000).toLocaleTimeString(LANG, {hour: "2-digit", minute: "2-digit"});

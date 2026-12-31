@@ -4,7 +4,7 @@ import {BUILD_LOOK, CHIP_MENU, buildState, buildsState, colorOf, dotsBtn, el, gi
 import {branchChip, prChip, taskChip, titleOf} from "./chips.js";
 import {atPointer, cardMenu, goTo, since, stateOf} from "./sessions.js";
 import {feedAsk, feedsOn, liveOwner, objectOf, prFixes, prRed, sessionWaits} from "./inbox.js";
-import {FRONT, LAST, VIEW, askFirst, cutTo, refresh, waitAsk} from "./board.js";
+import {FRONT, LAST, VIEW, askFirst, cutTo, redraw, waitAsk} from "./board.js";
 // ---- the map: the sessions as a tree, the focus open (CARD-21, CARD-22, CARD-26..CARD-32) ----
 // Every live session is a leaf of a tree (a root, a branch for each state; a branch the user folded keeps only the
 // leaves the focus needs, CARD-31); the session in focus (CARD-28) is open to
@@ -34,7 +34,7 @@ try { MAPF.follow = localStorage.getItem("mc.mapFollow") !== "0"; } catch (_) {}
 function mapFollow(on) {
   MAPF.follow = on; MAPF.tty = undefined;  // on again: the current tab takes the focus at once
   try { localStorage.setItem("mc.mapFollow", on ? "1" : "0"); } catch (_) {}
-  MAPV.bar = ""; mapRefresh();
+  MAPV.bar = ""; redraw();
 }
 
 // the box of a node: a session's leaf ("s:"), a branch ("g:") or an object ("o:"); the tree has no root (#544)
@@ -52,7 +52,7 @@ try { const f = localStorage.getItem("mc.mapFold"); if (f !== null) MAP_FOLD = n
 function mapFoldLane(lane) {
   if (MAP_FOLD.has(lane)) MAP_FOLD.delete(lane); else MAP_FOLD.add(lane);
   try { localStorage.setItem("mc.mapFold", JSON.stringify([...MAP_FOLD])); } catch (_) {}
-  mapRefresh();
+  redraw();
 }
 // CARD-31 (#514): the leaves drawn: a folded branch keeps the session in focus, those linked to it and the terminal's,
 // and counts the rest ({lane: n}); nothing folds by itself
@@ -206,7 +206,7 @@ try { MAP_GST = JSON.parse(localStorage.getItem("mc.mapGroups") || "{}") || {}; 
 function mapGroupSet(kind, st) {
   for (const k of kind ? [kind] : MAP_KINDS_G.concat(MAP_MEAN)) MAP_GST[k] = MAP_MEAN.includes(k) && st === "active" ? "all" : st;
   try { localStorage.setItem("mc.mapGroups", JSON.stringify(MAP_GST)); } catch (_) {}
-  MAPV.bar = ""; mapRefresh();
+  MAPV.bar = ""; redraw();
 }
 const MAP_NEXT_ST = {fold: "active", active: "all", all: "fold"};
 function mapGroupStep(kind) {
@@ -613,7 +613,7 @@ function mapRoot() {
   if (window.ResizeObserver) { let tm = 0; new ResizeObserver(() => { clearTimeout(tm); tm = setTimeout(() => {
     // CARD-28 (#515): crossing the narrow width lays the focus out again (under its leaf, or to the right)
     // PANE-19 (#587): a narrow pane's leaves are as wide as it allows: its width changed, they are measured again
-    if (vp.clientWidth && vp.clientWidth !== MAPV.width && (vp.clientWidth < MAP_NARROW || MAPV.narrow)) mapRefresh();
+    if (vp.clientWidth && vp.clientWidth !== MAPV.width && (vp.clientWidth < MAP_NARROW || MAPV.narrow)) redraw();
     else mapApply(); }, 100); }).observe(vp); }
   // CARD-26: a pinch, or Ctrl/⌘ with the wheel, zooms where the pointer is; the wheel alone scrolls the page
   vp.addEventListener("wheel", ev => {
@@ -667,19 +667,18 @@ function mapGoWaiting() {
   const k = LAST ? mapNextWaiting(LAST.live, MAPF.key) : null;
   if (k) mapSetFocus(k);
 }
-function mapRefresh() { refresh.local = true; refresh().finally(() => refresh.local = false); }
 // CARD-28: put a node in focus by hand (a click on its leaf, ◎, its menu)
 function mapSetFocus(k) {
   if (!k || k === MAPF.key) return;
   if (MAPF.key) MAPF.hist.push(MAPF.key);
-  MAPF.key = k; mapRefresh();
+  MAPF.key = k; redraw();
 }
 // CARD-26 (#515): ← Back: the focus before, with the zoom and place it had
 function mapBack() {
   const k = MAPF.hist.pop();
   if (!k) return;
   MAPF.restore = MAPF.views.get(k) || null;
-  MAPF.key = k; mapRefresh();
+  MAPF.key = k; redraw();
 }
 // CARD-28 (#515): the keys: ↑ ↓ the leaf above or below the focus, → the first of its objects, ← back, o opens it
 function mapKey(key) {
@@ -733,7 +732,7 @@ function mapPaintBar() {
   MAPV.root.querySelector(".map-legend").replaceChildren(el("span", {class: "map-cnt", text: t("mapNSessions", MAPV.nSes || 0)}), ...MAP_KINDS.map(kd => el("button", {class: "map-lg" + (MAP_HIDE.has(kd) ? " off" : ""),
     "aria-pressed": !MAP_HIDE.has(kd), title: t("mapLgTip_" + kd) + "\n" + t("mapLgClick"), onclick: ev => {
       MAP_HIDE = legendPick(MAP_HIDE, MAP_KINDS, kd, ev.metaKey || ev.ctrlKey);
-      try { localStorage.setItem("mc.mapHide", JSON.stringify([...MAP_HIDE])); } catch (_) {} mapRefresh(); }},
+      try { localStorage.setItem("mc.mapHide", JSON.stringify([...MAP_HIDE])); } catch (_) {} redraw(); }},
     el("span", {class: "lg " + kd}), t("mapLg_" + kd))),
     // #522: ⓘ says what the marks on a leaf mean
     el("button", {class: "map-lg map-ki" + (MAPV.keyOpen ? " on" : ""), title: t("mapKeyTip"), "aria-label": t("mapKeyTip"), "aria-expanded": String(!!MAPV.keyOpen),

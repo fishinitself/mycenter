@@ -1102,7 +1102,7 @@ for (const f of modules) {
 }
 // ARCH-14: index.html loads one script from a file, the entry module main.js (beside it only its inline scripts: the
 // theme before the first paint, the token); main.js starts the page's scripts in this order, after every module ran
-const ORDER = ["cfg.js", "i18n.js", "util.js", "chips.js", "sessions.js", "map.js", "inbox.js", "board.js", "settings.js", "dialogs.js", "search.js", "summary.js", "main.js"];
+const ORDER = ["cfg.js", "commands.js", "i18n.js", "util.js", "chips.js", "sessions.js", "map.js", "inbox.js", "board.js", "settings.js", "dialogs.js", "search.js", "summary.js", "main.js"];
 if ([...files].sort().join() !== [...ORDER].sort().join()) fail("ARCH-14: the page's scripts are " + files.join() + "; check_page's ORDER says " + ORDER.join());
 {
   const tags = [...html.matchAll(/<script\b([^>]*)>/g)].map(m => m[1]);
@@ -1110,13 +1110,22 @@ if ([...files].sort().join() !== [...ORDER].sort().join()) fail("ARCH-14: the pa
   if (loaded.length !== 1 || !/^\s*type="module" src="\/js\/main\.js"\s*$/.test(loaded[0])) fail("ARCH-14: index.html loads " + JSON.stringify(loaded) + "; only the entry module /js/main.js");
   for (const a of tags) if (/\b(async|defer|nomodule)\b/.test(a)) fail("ARCH-14: a script loads async, deferred or nomodule: " + a);
 }
-// ARCH-19 (#745, G61): the page's layers. cfg.js imports nothing, i18n.js only cfg.js, util.js only those two (and the
-// state modules, which import only each other): the base
-// that every view stands on imports no view, so it can be read and tested alone. The views' import cycles may only
-// shrink: CYCLE is the one cycle left, and a new member, a new cycle or a smaller one (write it down) fails.
+// ARCH-19 (#745, G61): the page's layers. cfg.js and commands.js import nothing, i18n.js only cfg.js, util.js only
+// those (and the state modules, which import only each other): the base every view stands on imports no view, so it
+// can be read and tested alone. The views stand in LAYERS, lowest first: a view imports from those below it, and asks
+// one above it through commands.js (UP.<verb>). UPWARD is what still goes up, name by name: it may only shrink (an
+// import up not in it, or one in it that is gone, fails); empty, no cycle is left.
 {
-  const BASE = {"cfg.js": [], "i18n.js": ["cfg.js"], "util.js": ["cfg.js", "i18n.js"]};  // and the state modules (ARCH-10)
-  const CYCLE = ["board.js", "chips.js", "dialogs.js", "inbox.js", "map.js", "search.js", "sessions.js", "settings.js"];
+  const BASE = {"cfg.js": [], "commands.js": [], "i18n.js": ["cfg.js"], "util.js": ["cfg.js", "i18n.js"]};  // and the state modules (ARCH-10)
+  const LAYERS = ["sessions.js", "inbox.js", "chips.js", "board.js", "dialogs.js", "map.js", "search.js", "settings.js"];
+  const UPWARD = ["board.FRONT <- inbox", "board.FRONT <- sessions", "board.LAST <- inbox", "board.LAST <- sessions",
+    "board.MATCH <- inbox", "board.NODES <- sessions", "board.SEARCH <- inbox", "board.VIEW <- sessions",
+    "board.qHit <- inbox", "board.qWords <- inbox", "board.sessHit <- inbox", "board.srcName <- inbox",
+    "chips.objTree <- sessions", "chips.sumLine <- sessions", "dialogs.otherAgent <- sessions",
+    "dialogs.taskId <- board", "dialogs.taskRow <- board", "inbox.assignWord <- sessions",
+    "settings.CFGPROB <- board", "settings.CFGPROB <- inbox", "settings.CFGVER <- board",
+    "settings.LIVE_IDS <- sessions", "settings.setCfgNews <- board", "settings.setCfgProb <- board",
+    "settings.setCfgVer <- board", "settings.setLiveIds <- board"];
   const read = rel => fs.readFileSync(path.join(STATIC, "js", rel), "utf8");
   const importsOf = (rel, src) => [...src.matchAll(/^import\s[^;]*?\sfrom\s+"(\.[^"]+)";/gm)]
     .map(m => path.posix.normalize(path.posix.join(path.posix.dirname(rel), m[1])));
@@ -1144,10 +1153,33 @@ if ([...files].sort().join() !== [...ORDER].sort().join()) fail("ARCH-14: the pa
     const extra = graph[f].filter(x => !may.includes(x) && !x.startsWith("state/"));
     if (extra.length) fail(`ARCH-19: ${f} is the page's base and imports ${extra.join(", ")}; it may import only ${may.join(", ") || "nothing"}`);
   }
-  const found = cycles(graph).map(c => c.join(", "));
-  if (found.length !== 1 || found[0] !== CYCLE.join(", "))
-    fail("ARCH-19: the page's import cycles are [" + found.join("] [") + "]; check_page's CYCLE says [" + CYCLE.join(", ") + "]" +
-      (found.length === 1 && found[0].split(", ").every(x => CYCLE.includes(x)) ? ": it shrank, write the smaller one down" : ""));
+  const upward = [];
+  for (const f of LAYERS) for (const m of read(f).matchAll(/^import\s*\{([^}]*)\}\s*from\s+"\.\/([\w.]+)";/gm))
+    if (LAYERS.indexOf(m[2]) > LAYERS.indexOf(f)) for (const n of m[1].split(",").map(x => x.trim()).filter(Boolean)) upward.push(`${m[2].replace(".js", "")}.${n} <- ${f.replace(".js", "")}`);
+  const newUp = upward.filter(x => !UPWARD.includes(x)), gone = UPWARD.filter(x => !upward.includes(x));
+  if (newUp.length) fail("ARCH-19: a view imports from one above it: " + newUp.join(", ") + "; ask through commands.js (UP), or move the name down");
+  if (gone.length) fail("ARCH-19: check_page's UPWARD still lists " + gone.join(", ") + ": it is gone, take it off the list");
+  const out = cycles(graph).filter(c => c.some(x => !LAYERS.includes(x)));
+  if (out.length) fail("ARCH-19: an import cycle reaches past the views: [" + out.map(c => c.join(", ")).join("] [") + "]");
+  {  // commands.js: one list of verbs, each wired once in main.js and asked somewhere; asked only by name
+    const names = [...(read("commands.js").match(/const NAMES = Object\.freeze\(\[([^\]]*)\]\)/) || ["", ""])[1].matchAll(/"(\w+)"/g)].map(m => m[1]);
+    const wired = [...(read("main.js").match(/wireCommands\(\{([\s\S]*?)\}\);/) || ["", ""])[1].matchAll(/(\w+): \(\.\.\.a\) => (\w+)\(\.\.\.a\)/g)];
+    const asked = new Set(files.flatMap(f => [...read(f).replace(/\/\/[^\n]*/g, "").matchAll(/\bUP\.(\w+)/g)].map(m => m[1])));
+    if (!names.length) fail("ARCH-19: commands.js names no command");
+    for (const [, k, v] of wired) if (k !== v) fail(`ARCH-19: main.js wires the command ${k} to ${v}`);
+    const w = wired.map(m => m[1]);
+    if ([...w].sort().join() !== [...names].sort().join()) fail("ARCH-19: main.js wires " + w.join(", ") + "; commands.js names " + names.join(", "));
+    for (const n of names) if (!asked.has(n)) fail("ARCH-19: the command " + n + " is asked nowhere: take it off");
+    for (const n of asked) if (!names.includes(n)) fail("ARCH-19: UP." + n + " is not a command (commands.js NAMES)");
+    if (!/^wireCommands\(/m.test(read("main.js").split(/^start\w+\(\)/m)[0])) fail("ARCH-19: main.js starts a script before it wires the commands");
+    const C = new Function(read("commands.js").replace(/^export \{[^}]*\};\s*$/m, "") + "; return {UP, wireCommands};")();
+    const throws = (f, said = /./) => { try { f(); return false; } catch (x) { return said.test(x.message); } };
+    if (!throws(() => C.UP[names[0]](), /is not wired \(main\.js\)/)) fail("ARCH-19: a command not wired yet does not say so");
+    C.wireCommands({[names[0]]: x => x + 1});
+    if (C.UP[names[0]](1) !== 2) fail("ARCH-19: a wired command does not reach its owner with its arguments");
+    if (!throws(() => C.wireCommands({[names[0]]: () => 0})) || !throws(() => C.wireCommands({noSuchVerb: () => 0}))) fail("ARCH-19: a command wired twice, or one not named, is taken");
+    if (!Object.isFrozen(C.UP)) fail("ARCH-19: UP can be changed");
+  }
 }
 // ARCH-17: a script's top level only declares and sets up its own data: what it does at the start, with another
 // script's names or with page functions, is in its start function, which main.js calls in the scripts' order; and no
@@ -1230,7 +1262,9 @@ if ([...files].sort().join() !== [...ORDER].sort().join()) fail("ARCH-14: the pa
   }
   const startOf = f => "start" + f[0].toUpperCase() + f.slice(1, -3);  // board.js: startBoard
   const starts = ORDER.filter(f => f !== "main.js" && new RegExp("^function " + startOf(f) + "\\(\\)", "m").test(pages[f])).map(startOf);
-  const ts = tokens(bare(pages["main.js"])), said = ts.filter((x, k) => x.t === "id" && ts[k + 1] && ts[k + 1].v === "(").map(x => x.v);
+  // ARCH-19: before them main.js wires the views' commands, each to its owner (the wiring's own calls run later)
+  const mainSrc = bare(pages["main.js"]).replace(/^wireCommands\(\{[\s\S]*?\}\);$/m, "");
+  const ts = tokens(mainSrc), said = ts.filter((x, k) => x.t === "id" && ts[k + 1] && ts[k + 1].v === "(").map(x => x.v);
   if (said.join() !== starts.join()) fail("ARCH-17: main.js calls " + said.join() + "; the scripts' start functions, in their order, are " + starts.join());
   // ARCH-13, G58: a script reaches another's names only by importing them, exactly those it uses, from their owner;
   // it exports only what another imports; a name of neither the page nor the browser is a slip (a missing import)

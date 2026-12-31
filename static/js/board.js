@@ -1,3 +1,4 @@
+import {UP} from "./commands.js";
 import Assignments from "./state/assignments.js";
 import Notifications from "./state/notifications.js";
 import Radar from "./state/radar.js";
@@ -8,11 +9,10 @@ import {$, CHIP_MENU, ago, api, boardVersion, chipMenu, el, every, gi, icon, kee
 import {TREE, keepTree, saveTree, setTree, treeSig} from "./chips.js";
 import {CHAINS, OPEN, OPS, RECAPS, cardHeights, cardResize, goTo, keepOpen, liveCard, meWhy, nowText, opNode,
   opsCheck, opsPaint, saveOpen, setChains, setOpen, setRecaps} from "./sessions.js";
-import {mapApply, mapView} from "./map.js";
 import {CMD, RS_ACTIONS, RS_FLIGHT, actionOf, askDone, feedAsk, handedMark, inboxNeeds, isCmd, loadCal, loadFeeds,
   loadMail, loadPrs, loadSuggest, mailAsk, ownersIndex, prAsk, prShort, renderInbox, renderRecaps, rowHanded} from "./inbox.js";
-import {CFGPROB, CFGVER, applyConfig, renderArchive, setCfgNews, setCfgProb, setCfgVer, setLiveIds} from "./settings.js";
-import {openCreate, renderPower, taskId, taskRow} from "./dialogs.js";
+import {CFGPROB, CFGVER, setCfgNews, setCfgProb, setCfgVer, setLiveIds} from "./settings.js";
+import {taskId, taskRow} from "./dialogs.js";
 // re-render a card only when its data changed, so animations and expanded "+N TC" stay put
 const NODES = new Map();
 let VIEW = "board";  // PANE-7; startBoard takes the view index.html's first script painted (#760)  // PANE-7: two views, the Board and the Map
@@ -24,7 +24,7 @@ function setView(v) {
   document.documentElement.dataset.view = v;
   try { localStorage.setItem("mc.view", v); } catch (_) {}
   // drawn again from the state already here, in the same frame: no request to the server
-  paintViewBtns(); if (LAST) { refresh.local = true; refresh().finally(() => refresh.local = false); } renderArchive();
+  paintViewBtns(); if (LAST) { redraw(); } UP.renderArchive();
 }
 // the width of the Radar column, set by dragging the handle between the columns; kept in this browser, double-click resets
 const IBW_MIN = 260;
@@ -85,7 +85,7 @@ function setPanes(off) {
   applyLayout();
   if (changed) {
     paintViewBtns();
-    if (LAST) { refresh.local = true; refresh().finally(() => refresh.local = false); }
+    if (LAST) { redraw(); }
     dispatchEvent(new Event("resize"));
   }
   return true;
@@ -157,7 +157,7 @@ function layoutMove(l, p, to) {
 function setLayout(l) {
   try { if (l && JSON.stringify(l) !== JSON.stringify(LAYOUT0)) localStorage.setItem("mc.layout", JSON.stringify(l)); else localStorage.removeItem("mc.layout"); } catch (_) {}
   applyLayout();
-  if (LAST) { refresh.local = true; refresh().finally(() => refresh.local = false); }
+  if (LAST) { redraw(); }
   dispatchEvent(new Event("resize"));
 }
 const HANDLES = {};
@@ -418,8 +418,7 @@ const boardLane = s => s.lane;  // M-0a (#616): the status is the lane, snoozed 
 
 function toggleBoardFilter(key) {
   BOARD_FILTER = BOARD_FILTER === key ? "" : key;
-  refresh.local = true;
-  refresh().finally(() => refresh.local = false);
+  redraw();
 }
 
 function sessionCounts(lanes, matches) {
@@ -847,6 +846,8 @@ function assignmentsFrom(list, now) {
   for (const [key, name] of r.say) toast(t(key, name));
   return r.changed;
 }
+// the board drawn again from the last state, with no call to the server (what changed is on the page only)
+function redraw() { refresh.local = true; return refresh().finally(() => refresh.local = false); }
 async function refresh() {
   try {
     const d = LAST && refresh.local ? LAST : await stateGet();
@@ -862,7 +863,7 @@ async function refresh() {
       updBanner(d.update);
       const cp = d.cfg_problems || [];  // the config file's problems (a hand edit too): shown with the sources' errors
       if (JSON.stringify(cp) !== JSON.stringify(CFGPROB)) { setCfgProb(cp); setTimeout(renderInbox); }
-      if (CFGVER && d.cfg_version && d.cfg_version !== CFGVER && !$("dSettings").open) setTimeout(() => applyConfig().catch(() => {}));
+      if (CFGVER && d.cfg_version && d.cfg_version !== CFGVER && !$("dSettings").open) setTimeout(() => UP.applyConfig().catch(() => {}));
       if (d.cfg_version && !$("dSettings").open) setCfgVer(d.cfg_version);
     }
     loadSuggest();  // CFG-27: at most once a minute
@@ -896,9 +897,9 @@ async function refresh() {
     // no sessions: say so, unless the switched-off bar above already says why
     const want = nodes.length ? nodes : all.length ? [el("div", {class: "empty", text: t("nothingFound")})] : LAST && LAST.power ? [] : [el("div", {class: "empty", text: t("empty")})];
     if (VIEW === "map" && shown.length) {  // CARD-21: the same sessions as one picture, changed in place (CARD-26, CARD-27)
-      const root = mapView(shown);
+      const root = UP.mapView(shown);
       if (box.children.length !== 1 || box.firstChild !== root) box.replaceChildren(root);
-      mapApply();
+      UP.mapApply();
     } else {
       syncKids(box, want);
     }
@@ -914,7 +915,7 @@ async function refresh() {
     if ($("bCollapse").hidden === anyOpen) $("bCollapse").hidden = !anyOpen;
     const nMe = lanes.me.length + inboxNeeds().filter(o => !o.old).length;
     document.title = (nMe ? `(${nMe}) ` : "") + "MY CENTER";
-    renderPower(d.power, d.live.length, d.power_on);
+    UP.renderPower(d.power, d.live.length, d.power_on);
     sessionCounts(lanes, matches);
     renderRecaps(d.recaps || [], Object.values(lanes).flat());  // #627 B: the sessions as every view has them, sessionTurn's lane
     requestAnimationFrame(followFront);
@@ -1030,7 +1031,7 @@ async function searchTasks() {
   $("tasksQ").style.display = rows.length ? "" : "none";
   box.replaceChildren(...rows);
 }
-const openKey = key => openCreate(key);
+const openKey = key => UP.openCreate(key);
 let Q_BACK = "";  // PANE-9: the search that took the user somewhere: one click brings it back
 function setQBack(q) { Q_BACK = q; }
 function searchInfo() {
@@ -1043,7 +1044,7 @@ function searchInfo() {
 }
 async function runSearch() {
   await searchMatch();  // #613
-  refresh.local = true; await refresh(); refresh.local = false;
+  await redraw();
   renderInbox(); await searchTasks(); searchInfo();
 }
 let ARCH_READ = false;  // its cards are read (not only counted)
@@ -1056,7 +1057,7 @@ async function loadArchive(more) {
   const r = await api("/api/archive?q=" + encodeURIComponent($("q").value) + "&limit=" + (open ? ARCH_N : 0));
   if (mine !== loadArchive.n) return;
   ARCH_READ = open; ARCH = r.items || []; ARCH_TOTAL = r.total || 0;
-  renderArchive(); searchInfo();
+  UP.renderArchive(); searchInfo();
 }
 function archiveMore() { ARCH_N += 100; loadArchive(true); }  // the next hundred, not all at once
 // collapsible sections: a click on the header; the archive starts closed and opens while searching
@@ -1112,6 +1113,6 @@ function startBoard() {
   verCheck(); every(verCheck, 15000);
 }
 export {ARCH, ARCH_READ, ARCH_TOTAL, FRONT, LAST, MATCH, NODES, SEARCH, VIEW, applySections, archiveMore, askFirst,
-  checkSources, cutTo, fitViewSw, loadArchive, paceKick, paceLoop, paintViewBtns, pickView, qHit, qWords, refresh,
+  checkSources, cutTo, fitViewSw, loadArchive, paceKick, paceLoop, paintViewBtns, pickView, qHit, qWords, redraw, refresh,
   resetPanels, runSearch, sessHit, setArch, setFront, setPanelCount, setQBack, setSide, srcName, startBoard,
   updBanner, updGet, updRestart, viewMenu, waitAsk};
