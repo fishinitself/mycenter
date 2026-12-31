@@ -774,6 +774,9 @@ TEAMS-2. The sign-in is Microsoft's own page in the user's browser, by the autho
 TEAMS-3. The refresh token is kept only in the OS keychain (macOS Keychain, Linux Secret Service), written through
          stdin, never in a command's arguments; the access token only in the board's memory. Neither is in the config,
          the state, a log, the page or a model call; the sign-in's code is not logged. Sign out deletes it.
+TEAMS-3a. A sign-in, or a sign-out, ends the sign-in before it (#752): none of its tokens is used again, the send
+         token (TEAMS-6) included, so after signing in as another account nothing goes out as the one before; a token
+         asked for the ended sign-in that comes back after it is not kept, in memory or in the keychain.
 TEAMS-4. A sign-in error is said in plain words with what to do: a public app (no secret needed), a confidential one
          (it needs its secret), a wrong secret, a redirect URI that does not match, Conditional Access that wants a
          compliant device (Safari or Edge, or Chrome with Microsoft's Single Sign-On extension), permissions not
@@ -783,7 +786,8 @@ TEAMS-6. Nothing is sent to Teams without the user confirming that very message 
          thread on the Radar is written in the page (Reply); Send… asks in a dialog of the operating system, not of
          the page, that shows where it goes and the exact text, Cancel the default, for two minutes; only a click on
          Send there sends it, once, as the text it showed: no mention or markup is made from it, and its line breaks
-         stay (#750; Teams drops a plain-text body's, so the body is HTML of the escaped text, a line break `<br>`). The board's API
+         and indents stay (#750, #752; Teams drops a plain-text body's, so the body is HTML of the escaped text, a line
+         break `<br>`, leading and repeated spaces `&nbsp;`, a tab four). The board's API
          is open to any program with its token, a session's model among them, so the page's own button proves
          nothing: no tool, config tool or API call alone sends, and no dialog that can be shown (no desktop) means no
          sending. One dialog at a time; Teams off (TEAMS-7) shows none and sends nothing; a chat no longer on the Radar
@@ -811,7 +815,8 @@ TEAMS-13. A message to a person, with or without a chat between us (#509), with 
          wins) and else is told whom it matched, by name, address and job title, to ask the user. Then TEAMS-6's way:
          the system's dialog names the person as the directory knows them (name and address, never the words asked)
          and shows the exact text; only the click on Send starts the one-to-one chat (Teams gives the one there is)
-         and sends, as plain text. Off, no lookup and no dialog. The tool is as TEAMS-12's: a known session whose agent
+         and sends, as TEAMS-6's reply does: no markup made from the text, its lines and indents kept. Off, no lookup
+         and no dialog. The tool is as TEAMS-12's: a known session whose agent
          Teams' rule lets have Teams text, and Claude Code asks first.
 TEAMS-7. Teams text goes only where Teams' rule says (SRC-12, `text_to.teams`), as any source's. An organization
          that allows Teams only with its own Claude account sets `{"agents": ["claude"], "claude_org": "<its id>"}`:

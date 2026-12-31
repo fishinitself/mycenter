@@ -51,6 +51,7 @@ class Teams(Connection):
 
     def __init__(self):
         self._access: dict = {}  # store name -> (access token, expires at)
+        self._signins: dict = {}  # store name -> how many sign-ins and sign-outs so far (TEAMS-3a)
 
     @staticmethod
     def login():
@@ -122,25 +123,42 @@ class Teams(Connection):
             raise TeamsError(AADSTS.get(code or "") or (err.get("error_description") or err.get("error") or f"HTTP {e.code}").splitlines()[0][:200],
                              code) from None
 
-    def _keep(self, conf, tok):
+    def signin(self, conf):
+        """Which sign-in the tokens in memory and the keychain belong to: a new sign-in or a sign-out makes another."""
+        return self._signins.get(self.store(conf), 0)
+
+    def _new_signin(self, conf):
+        """TEAMS-3a (#752): a sign-in or a sign-out ends the one before: none of its tokens is used again, the send token
+        included, and a refresh still on its way for it keeps nothing."""
+        self._signins[self.store(conf)] = self.signin(conf) + 1
+        self._access.pop(self.store(conf), None)
+        self._access.pop(self.store(conf) + ":send", None)
+
+    def _keep(self, conf, tok, signin=None, key=None):
+        """Keeps a token answer: the access token in memory, a new refresh token in the keychain; False, and nothing
+        kept, when the answer is for a sign-in that has ended since it was asked (`signin`)."""
         if not tok.get("access_token"):
             raise TeamsError("the sign-in gave no access token")
-        self._access[self.store(conf)] = (tok["access_token"], time.time() + int(tok.get("expires_in") or 3600) - 120)
+        if signin is not None and signin != self.signin(conf):
+            return False
+        self._access[key or self.store(conf)] = (tok["access_token"], time.time() + int(tok.get("expires_in") or 3600) - 120)
         if tok.get("refresh_token") and not config.keychain_set(self.store(conf), tok["refresh_token"]):
             raise TeamsError("the keychain did not take the sign-in (TEAMS-3: it is kept nowhere else)")
+        return True
 
     def redeem(self, conf, code, redirect, verifier):
         """The sign-in's code for tokens: kept (TEAMS-3). The account may have changed since the sign-in began."""
         self.gate()
-        self._keep(conf, self._token(conf, {"grant_type": "authorization_code", "code": code, "redirect_uri": redirect,
-                                            "code_verifier": verifier, "scope": " ".join(self.scopes(conf))}))
+        tok = self._token(conf, {"grant_type": "authorization_code", "code": code, "redirect_uri": redirect,
+                                 "code_verifier": verifier, "scope": " ".join(self.scopes(conf))})
+        self._new_signin(conf)
+        self._keep(conf, tok)
 
     def signed_in(self, conf):
         return bool(config.keychain(self.store(conf)))
 
     def sign_out(self, conf):
-        self._access.pop(self.store(conf), None)
-        self._access.pop(self.store(conf) + ":send", None)
+        self._new_signin(conf)
         config.keychain_set(self.store(conf), "")
 
     def access(self, conf):
@@ -150,15 +168,17 @@ class Teams(Connection):
         kept = self._access.get(self.store(conf))
         if kept and time.time() < kept[1]:
             return kept[0]
-        refresh = config.keychain(self.store(conf))
+        signin, refresh = self.signin(conf), config.keychain(self.store(conf))
         if not refresh:
             raise TeamsError("not signed in: Settings → Sources → Teams → Sign in")
         try:
-            self._keep(conf, self._token(conf, {"grant_type": "refresh_token", "refresh_token": refresh, "scope": " ".join(self.SCOPES)}))
+            tok = self._token(conf, {"grant_type": "refresh_token", "refresh_token": refresh, "scope": " ".join(self.SCOPES)})
         except TeamsError as e:
-            if e.code in ("70008", "700082", "50173", "invalid_grant"):
+            if e.code in ("70008", "700082", "50173", "invalid_grant") and signin == self.signin(conf):
                 self.sign_out(conf)  # it can't come back: the user signs in again
             raise
+        if not self._keep(conf, tok, signin):
+            return self.access(conf)  # TEAMS-3a: the sign-in changed meanwhile: the new one's token
         return self._access[self.store(conf)][0]
 
     def access_send(self, conf):
@@ -171,7 +191,7 @@ class Teams(Connection):
         kept = self._access.get(key)
         if kept and time.time() < kept[1]:
             return kept[0]
-        refresh = config.keychain(self.store(conf))
+        signin, refresh = self.signin(conf), config.keychain(self.store(conf))
         if not refresh:
             raise TeamsError("not signed in: Settings → Sources → Teams → Sign in")
         try:
@@ -181,11 +201,8 @@ class Teams(Connection):
             raise TeamsError("sending is not granted to this sign-in: sign in again with Replies on; if Microsoft asks "
                              "for an admin's approval, the admin grants ChatMessage.Send and ChannelMessage.Send"
                              + (f" ({e})" if e.code not in ("65001", "invalid_grant") else ""), e.code) from None
-        if not tok.get("access_token"):
-            raise TeamsError("the sign-in gave no access token")
-        self._access[key] = (tok["access_token"], time.time() + int(tok.get("expires_in") or 3600) - 120)
-        if tok.get("refresh_token"):
-            config.keychain_set(self.store(conf), tok["refresh_token"])
+        if not self._keep(conf, tok, signin, key):
+            return self.access_send(conf)  # TEAMS-3a: the sign-in changed meanwhile: a token of the new one
         return tok["access_token"]
 
     def get(self, conf, path, timeout=30):
@@ -241,9 +258,14 @@ class Teams(Connection):
     def message(text):
         """TEAMS-6 (#750): the body of a message the user confirmed, as it reads in the dialog. Teams does not show a
         plain-text body's line breaks, so it goes as HTML made only from the escaped text: a line break is <br>, a run
-        of spaces stays; no tag, mention or link comes from the text itself."""
+        of spaces stays and so does a line's indent, a tab as four spaces (#752); no tag, mention or link comes from the
+        text itself."""
+        def line(ln):
+            ln = ln.replace("\t", "    ")
+            lead = len(ln) - len(ln.lstrip(" "))
+            return "&nbsp;" * lead + re.sub(r" (?= )", "&nbsp;", ln[lead:])
         lines = html.escape(text).replace("\r\n", "\n").replace("\r", "\n").split("\n")
-        return {"body": {"contentType": "html", "content": "<br>".join(re.sub(r" (?= )", "&nbsp;", ln) for ln in lines)}}
+        return {"body": {"contentType": "html", "content": "<br>".join(line(ln) for ln in lines)}}
 
     def post(self, conf, path, body, timeout=30):
         """A POST of JSON as me (TEAMS-6: a message the user confirmed in the system's dialog), with the send token;
