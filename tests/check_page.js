@@ -1129,6 +1129,9 @@ if ([...files].sort().join() !== [...ORDER].sort().join()) fail("ARCH-14: the pa
       "w:free y:free use:free log:free", "arrows, a loop's body without braces, a default that uses a parameter");
     eq(kinds("const o = {m() { return mm; }, key: a ? b : c, short}; Q = 1; o.p = 2; class C { go(a) { return a + cc; } } try {} catch (err) { err.x = 1; }"),
       "mm:free a:free b:free c:free short:free Q:free= o:top cc:free", "methods, keys and writes");
+    eq(kinds("import {C} from './a.js'; const {[missing]: v, w = dflt(x)} = o; ({C} = o); [C, z] = q; y[0] = 1; const r = s[1];"),
+      "missing:free dflt:free x:free o:free C:top= o:free C:top= z:free= q:free y:free s:free",
+      "a computed key and a default are uses; a destructuring assignment writes its targets (#754)");
   }
   // what a script declares and does, without its import and export statements
   const bare = src => src.replace(/^(import|export)\b[^;]*;/gm, m => m.replace(/[^\n]/g, " "));
@@ -1154,19 +1157,24 @@ if ([...files].sort().join() !== [...ORDER].sort().join()) fail("ARCH-14: the pa
   if (said.join() !== starts.join()) fail("ARCH-17: main.js calls " + said.join() + "; the scripts' start functions, in their order, are " + starts.join());
   // ARCH-13, G58: a script reaches another's names only by importing them, exactly those it uses, from their owner;
   // it exports only what another imports; a name of neither the page nor the browser is a slip (a missing import)
-  const imported = {}, exported = {};
+  const imported = {}, exported = {}, asDefault = {};
   for (const [f, src] of Object.entries(pages)) {
-    imported[f] = {};
+    imported[f] = {}; asDefault[f] = new Set();
     for (const m of src.matchAll(/^import\s+(?:(\w+)|\{([^}]*)\})\s+from\s+"\.\/([\w./-]+)";/gm))
       for (const n of (m[1] ? [m[1]] : m[2].split(",").map(x => x.trim()).filter(Boolean))) {
         if (imported[f][n]) fail(`ARCH-13: ${f} imports ${n} twice`);
         imported[f][n] = m[3];
+        if (m[1]) asDefault[f].add(n);
       }
     if ((src.match(/^import\b/gm) || []).length !== (src.match(/^import\s+(?:\w+|\{[^}]*\})\s+from\s+"\.\/[\w./-]+";/gm) || []).length) fail(`ARCH-13: ${f} has an import of another form: import {a, b} from "./x.js", or a state module's default`);
     exported[f] = new Set();
     for (const m of src.matchAll(/^export\s+\{([^}]*)\};/gm)) for (const n of m[1].split(",").map(x => x.trim()).filter(Boolean)) exported[f].add(n);
     if (/^export\s+(?!\{)/m.test(src) || /\bimport\s*\(/.test(bare(src))) fail(`ARCH-13: ${f} exports otherwise than one export {…} at its end, or imports at run time`);
   }
+  const kindSlip = (n, isDefault) => STATE[n] && !isDefault ? `imports {${n}}; it is state/${STATE[n]}'s default: import ${n} from "./state/${STATE[n]}"`
+    : owner[n] && isDefault ? `imports ${n} as a default; ${owner[n]} exports it by name: import {${n}} from "./${owner[n]}"` : null;
+  for (const [n, isDefault, want] of [["Radar", false, true], ["Radar", true, false], ["setCfg", true, true], ["setCfg", false, false]])
+    if (!!kindSlip(n, isDefault) !== want) fail(`ARCH-13: check_page's import kinds are wrong on ${isDefault ? n : "{" + n + "}"}`);
   const BROWSER = new Set(("AbortController Array Boolean CSS Date Element Error Event Infinity Intl JSON Map Math NodeFilter Notification Number " +
     "Object Promise Proxy RegExp ResizeObserver Set String URLSearchParams WeakMap WeakSet addEventListener cancelAnimationFrame clearInterval " +
     "clearTimeout dispatchEvent document encodeURIComponent getComputedStyle getSelection innerHeight innerWidth localStorage location " +
@@ -1190,6 +1198,10 @@ if ([...files].sort().join() !== [...ORDER].sort().join()) fail("ARCH-14: the pa
       if ("./" + from !== want && from !== want) fail(`ARCH-13: ${f} imports ${n} from ./${from}; it is ${want ? want.slice(2) + "'s" : "nobody's"}`);
       else if (owner[n] && !exported[owner[n]].has(n)) fail(`ARCH-13: ${f} imports ${n}, which ${owner[n]} does not export`);
       if (!wanted[f].has(n)) fail(`ARCH-13: ${f} imports ${n} and does not use it`);
+      // #754: a state module's API is its default export, a script's names are named exports: the other form does
+      // not link, and the page never starts
+      const slip = kindSlip(n, asDefault[f].has(n));
+      if (slip) fail(`ARCH-13: ${f} ${slip}`);
     }
   }
   for (const [f, src] of Object.entries(pages)) {  // and nothing of the page's goes on the global object
@@ -1208,7 +1220,19 @@ if ([...files].sort().join() !== [...ORDER].sort().join()) fail("ARCH-14: the pa
 }
 // ARCH-15: the page's transport and texts have one owner each: util.js calls fetch (api(), boardVersion()); api,
 // I18N and t are defined once
-for (const [f, src] of Object.entries(pages)) if (f !== "util.js" && src.split("\n").some(l => !/^\s*\/\//.test(l) && /(^|[^\w.])fetch\(/.test(l))) fail(`ARCH-15: ${f} calls fetch; ask util.js (api, boardVersion)`);
+// fetch, window.fetch, globalThis["fetch"], a fetch passed on: any reach of the browser's fetch (#754)
+const reachesFetch = src => {
+  const {tokens} = require("./jstok.js"), ts = tokens(src), G = x => x && x.t === "id" && /^(window|globalThis|self)$/.test(x.v);
+  return ts.some((x, k) => {
+    const p = ts[k - 1];
+    if (x.t === "id" && x.v === "fetch") return !(p && p.t === "punct" && (p.v === "." || p.v === "?.")) || G(ts[k - 2]);
+    return x.t === "str" && /^["'`]fetch["'`]$/.test(x.v) && p && p.v === "[" && G(ts[k - 2]);
+  });
+};
+for (const [src, want] of [["fetch('/a')", true], ["window.fetch('/a')", true], ["globalThis['fetch']('/a')", true], ["self . fetch ('/a')", true],
+  ["const f = fetch;", true], ["api('/a'); o.fetch(); // fetch('/a')", false], ["val('fetch'); t('opStep_fetch')", false]])
+  if (reachesFetch(src) !== want) fail(`ARCH-15: check_page's fetch finder is wrong on ${src}`);
+for (const [f, src] of Object.entries(pages)) if (f !== "util.js" && reachesFetch(src)) fail(`ARCH-15: ${f} reaches fetch; ask util.js (api, boardVersion)`);
 for (const [name, re] of [["api", /^async function api\(/m], ["I18N", /^const I18N\b/m], ["t", /^function t\(/m]]) {
   const n = Object.values(pages).filter(src => re.test(src)).length;
   if (n !== 1) fail(`ARCH-15: ${name} is defined ${n} time(s)`);
