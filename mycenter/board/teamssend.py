@@ -74,7 +74,7 @@ def send(item_id, text):
     try:
         if not ask("MY CENTER → Teams: " + (item.get("where") or ""), text):
             return {"sent": False}
-        connections.teams.post(conf, path, {"body": {"contentType": "text", "content": text}})
+        connections.teams.post(conf, path, connections.teams.message(text))
     finally:
         _one.release()
     teams.refresh_soon()
@@ -127,7 +127,7 @@ def write(inst, uid, text):
         chat = connections.teams.post(conf, "/chats", {"chatType": "oneOnOne", "members": [bind(me), bind(who["id"])]})
         if not chat.get("id"):
             raise i18n.UserError("ts_nobody")
-        connections.teams.post(conf, _target({"chat": chat["id"]}), {"body": {"contentType": "text", "content": text}})
+        connections.teams.post(conf, _target({"chat": chat["id"]}), connections.teams.message(text))
     finally:
         _one.release()
     teams.refresh_soon()

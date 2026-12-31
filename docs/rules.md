@@ -782,7 +782,8 @@ TEAMS-5. Check says who is signed in (Graph's /me); not signed in, it says to pr
 TEAMS-6. Nothing is sent to Teams without the user confirming that very message (#420). A reply to a chat or a channel
          thread on the Radar is written in the page (Reply); Send… asks in a dialog of the operating system, not of
          the page, that shows where it goes and the exact text, Cancel the default, for two minutes; only a click on
-         Send there sends it, once, as plain text (never HTML: no mention or markup is made from it). The board's API
+         Send there sends it, once, as the text it showed: no mention or markup is made from it, and its line breaks
+         stay (#750; Teams drops a plain-text body's, so the body is HTML of the escaped text, a line break `<br>`). The board's API
          is open to any program with its token, a session's model among them, so the page's own button proves
          nothing: no tool, config tool or API call alone sends, and no dialog that can be shown (no desktop) means no
          sending. One dialog at a time; Teams off (TEAMS-7) shows none and sends nothing; a chat no longer on the Radar
