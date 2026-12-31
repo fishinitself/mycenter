@@ -7,6 +7,7 @@ from unittest import mock
 from home import TMP  # noqa: F401  first: the test home, before mycenter reads it
 from mycenter.board import configure
 from mycenter.services import connections
+from mycenter.services.kinds import teams as kteams
 from mycenter.settings import config
 
 CONF = {"tenant": "11111111-aaaa-bbbb-cccc-000000000001", "client_id": "22222222-aaaa-bbbb-cccc-000000000002", "name": "Work"}
@@ -48,7 +49,7 @@ class Flow(unittest.TestCase):
             if isinstance(a, Exception):
                 raise a
             return answer(a)
-        return mock.patch.object(connections.urllib.request, "urlopen", urlopen)
+        return mock.patch.object(urllib.request, "urlopen", urlopen)
 
     def test_the_sign_in_page(self):
         v, c = self.t.pkce()
@@ -80,11 +81,11 @@ class Flow(unittest.TestCase):
 
     def test_errors_in_plain_words(self):
         with self.token_endpoint(refusal("53000", "Device is not in required device state: compliant.")):
-            with self.assertRaises(connections.TeamsError) as e:
+            with self.assertRaises(kteams.TeamsError) as e:
                 self.t.redeem(CONF, "c", "http://localhost:1", "v")
         self.assertIn("compliant device", str(e.exception))
         with self.token_endpoint(refusal("7000218")):
-            with self.assertRaises(connections.TeamsError) as e:
+            with self.assertRaises(kteams.TeamsError) as e:
                 self.t.redeem(CONF, "c", "http://localhost:1", "v")
         self.assertIn("client secret", str(e.exception))
 
@@ -96,7 +97,7 @@ class Flow(unittest.TestCase):
         self.assertEqual(self.kept[self.t.store(CONF)], "rt-2")  # rotated
         self.t._access.clear()
         with self.token_endpoint(refusal("700082", "The refresh token has expired")):
-            with self.assertRaises(connections.TeamsError):
+            with self.assertRaises(kteams.TeamsError):
                 self.t.access(CONF)
         self.assertNotIn(self.t.store(CONF), self.kept)  # signed out: the user signs in again
         self.assertFalse(self.t.check(CONF)["ok"])
@@ -122,13 +123,13 @@ class Flow(unittest.TestCase):
         self.kept[self.t.store(conf)] = "rt-1"
         with self.token_endpoint({**TOKEN, "access_token": "at-read"}, refusal("65001", "consent required")):
             self.assertEqual(self.t.access(conf), "at-read")
-            with self.assertRaises(connections.TeamsError) as e:
+            with self.assertRaises(kteams.TeamsError) as e:
                 self.t.access_send(conf)
         self.assertIn("ChatMessage.Send", str(e.exception))
         self.assertIn("sign in again with Replies on", str(e.exception))
         self.assertEqual(self.kept[self.t.store(conf)], "rt-1", "the read sign-in stays")
         self.assertEqual(self.t.access(conf), "at-read")
-        with self.assertRaises(connections.TeamsError) as e:
+        with self.assertRaises(kteams.TeamsError) as e:
             self.t.access_send(CONF)  # Replies off: nothing is asked of Microsoft
         self.assertIn("replies are off", str(e.exception))
         self.assertEqual(len(self.posts), 2)
@@ -141,7 +142,7 @@ class Flow(unittest.TestCase):
         def urlopen(req, timeout=30):
             seen.append(req.headers.get("Authorization"))
             return answer({"id": "m1"})
-        with mock.patch.object(connections.urllib.request, "urlopen", urlopen):
+        with mock.patch.object(urllib.request, "urlopen", urlopen):
             self.t.post(conf, "/chats/19%3Aa/messages", {"body": {"contentType": "text", "content": "hi"}})
             self.t.get(conf, "/me")
         self.assertEqual(seen, ["Bearer at-send", "Bearer at-read"])
@@ -162,7 +163,7 @@ class Flow(unittest.TestCase):
                 return answer(TOKEN)
             seen.append((req.full_url, req.headers.get("Consistencylevel")))
             return answer({"value": [{"id": "u1", "displayName": "Pat Doe", "userPrincipalName": "pat@example.test"}]})
-        with mock.patch.object(connections.urllib.request, "urlopen", urlopen):
+        with mock.patch.object(urllib.request, "urlopen", urlopen):
             self.assertEqual(self.t.people(conf, 'Pa"t'), [{"id": "u1", "name": "Pat Doe", "mail": "pat@example.test", "title": ""}])
             self.assertEqual(self.t.people(conf, "P"), [], "too short: not asked")
         self.assertIn("Chat.Create", seen[0][1])
@@ -178,7 +179,7 @@ class Flow(unittest.TestCase):
         def urlopen(req, timeout=30):
             seen.append((req.full_url, req.headers.get("Authorization")))
             return answer({"displayName": "Pat Doe"})
-        with mock.patch.object(connections.urllib.request, "urlopen", urlopen):
+        with mock.patch.object(urllib.request, "urlopen", urlopen):
             self.assertEqual(self.t.check(CONF), {"ok": True, "detail": "Teams: Pat Doe"})
         self.assertEqual(seen[0], ("https://graph.microsoft.com/v1.0/me?$select=displayName", "Bearer at-1"))
 
@@ -279,7 +280,7 @@ class Gate(Flow):
 
     def test_on_under_its_organization(self):
         self.kept[self.t.store(CONF)] = "rt-1"
-        with mock.patch.object(connections.urllib.request, "urlopen", self.net):
+        with mock.patch.object(urllib.request, "urlopen", self.net):
             self.assertEqual(self.t.test(CONF), {"ok": True, "detail": "Teams: Pat Doe"})
             self.assertIn("url", configure.teams_auth("signin", dict(CONF)))
         self.assertEqual(configure.teams_auth("status", dict(CONF))["error"], "")
@@ -289,11 +290,11 @@ class Gate(Flow):
         self.rule = {}
         self.signed(OTHER)
         self.kept[self.t.store(CONF)] = "rt-1"
-        with mock.patch.object(connections.urllib.request, "urlopen", self.net):
+        with mock.patch.object(urllib.request, "urlopen", self.net):
             self.assertTrue(self.t.test(CONF)["ok"])
         self.rule = {"teams": {"agents": ["claude"]}}
         self.t._access.clear()
-        with mock.patch.object(connections.urllib.request, "urlopen", self.net):
+        with mock.patch.object(urllib.request, "urlopen", self.net):
             self.assertTrue(self.t.test(CONF)["ok"], "a rule without claude_org keeps only the text (SRC-12)")
 
     def test_off_nothing_is_asked_of_microsoft(self):
@@ -305,7 +306,7 @@ class Gate(Flow):
                 self.kept[self.t.store(CONF)] = "rt-1"
                 self.t._access[self.t.store(CONF)] = ("at-1", time.time() + 600)  # a token from before the switch
                 make_off()
-                with mock.patch.object(connections.urllib.request, "urlopen", self.net), \
+                with mock.patch.object(urllib.request, "urlopen", self.net), \
                         mock.patch.object(teamsauth.http.server, "HTTPServer", side_effect=AssertionError("a listener")):
                     r = self.t.test(CONF)
                     self.assertFalse(r["ok"])
@@ -333,7 +334,7 @@ class Gate(Flow):
         self.kept[self.t.store(CONF)] = "rt-1"
         self.t._access[self.t.store(CONF)] = ("at-1", time.time() + 600)
         self.signed(OTHER)
-        with mock.patch.object(connections.urllib.request, "urlopen", self.net):
+        with mock.patch.object(urllib.request, "urlopen", self.net):
             with self.assertRaises(i18n.UserError):
                 self.t.post(CONF, "/chats/19%3Aa/messages", {"body": {"contentType": "text", "content": "hi"}})
         self.assertEqual(self.calls, [])
@@ -341,7 +342,7 @@ class Gate(Flow):
     def test_a_sign_in_that_ends_under_another_account_is_not_kept(self):
         self.signed(ORG)
         self.signed(OTHER)
-        with mock.patch.object(connections.urllib.request, "urlopen", self.net):
+        with mock.patch.object(urllib.request, "urlopen", self.net):
             with self.assertRaises(Exception):
                 self.t.redeem(CONF, "code", "http://localhost:1", "v")
         self.assertEqual(self.calls, [])
@@ -349,7 +350,7 @@ class Gate(Flow):
 
     def test_the_account_is_read_fresh(self):
         self.kept[self.t.store(CONF)] = "rt-1"
-        with mock.patch.object(connections.urllib.request, "urlopen", self.net):
+        with mock.patch.object(urllib.request, "urlopen", self.net):
             self.assertTrue(self.t.test(CONF)["ok"])
             self.signed(OTHER)
             self.assertFalse(self.t.test(CONF)["ok"])
@@ -627,7 +628,7 @@ class Channels(unittest.TestCase):
     def test_a_channel_that_cannot_be_read_is_skipped_but_off_stops_all(self):
         from mycenter.settings import i18n
         first = self.page([thread(1, self.m("bob", '<at id="0">Pat Doe</at> can you?', [("me", "Pat Doe")]))])
-        self.pages[first] = connections.TeamsError("Microsoft Graph refused it (HTTP 403)")
+        self.pages[first] = kteams.TeamsError("Microsoft Graph refused it (HTTP 403)")
         graph = self.graph
         def fails(conf, path, timeout=30):
             r = graph(conf, path)
@@ -757,7 +758,7 @@ class Send(unittest.TestCase):
         callers = []
         for d, _, fs in os.walk(os.path.join(os.path.dirname(__file__), "..", "mycenter")):
             for f in fs:
-                if f.endswith(".py") and f != "connections.py":
+                if f.endswith(".py") and not (f == "teams.py" and d.replace(os.sep, "/").endswith("services/kinds")):
                     if re.search(r"teams\.post\(", open(os.path.join(d, f), encoding="utf-8").read()):
                         callers.append(f)
         self.assertEqual(callers, ["teamssend.py"])

@@ -40,13 +40,13 @@ class ModelCalls(unittest.TestCase):
         command (a timeout's message does)."""
         prompt = "Mail from Ann: the vault password is hunter2"
         run = mock.Mock(return_value=mock.Mock(returncode=0, stdout='{"result": "ok"}', stderr=""))
-        with mock.patch.object(connections.subprocess, "run", run):
+        with mock.patch.object(subprocess, "run", run):
             self.assertEqual(connections.claude.ask(prompt, "haiku", 30)[0], "ok")
         args, kw = run.call_args
         self.assertFalse(any("hunter2" in a for a in args[0]))
         self.assertEqual(kw["input"], prompt)
-        late = mock.Mock(side_effect=lambda cmd, **kw: (_ for _ in ()).throw(connections.subprocess.TimeoutExpired(cmd, 30)))
-        with mock.patch.object(connections.subprocess, "run", late), self.assertRaises(connections.subprocess.TimeoutExpired) as cm:
+        late = mock.Mock(side_effect=lambda cmd, **kw: (_ for _ in ()).throw(subprocess.TimeoutExpired(cmd, 30)))
+        with mock.patch.object(subprocess, "run", late), self.assertRaises(subprocess.TimeoutExpired) as cm:
             connections.claude.ask(prompt, "haiku", 30)
         self.assertNotIn("hunter2", str(cm.exception))
 
@@ -113,8 +113,8 @@ class SecretsOffTheCommandLine(unittest.TestCase):
 
     def test_exchange_password_on_stdin(self):
         run = mock.Mock(return_value=mock.Mock(returncode=0, stdout="<ok/>", stderr=""))
-        with mock.patch.object(connections.config, "creds", return_value=("me", "pa$$-word")), \
-                mock.patch.object(connections.subprocess, "run", run):
+        with mock.patch.object(config, "creds", return_value=("me", "pa$$-word")), \
+                mock.patch.object(subprocess, "run", run):
             connections.exchange.call("<b/>", conf={"ews_url": "https://mail.example.com/EWS/Exchange.asmx"})
         args, kw = run.call_args
         self.assertFalse(any("pa$$-word" in a for a in args[0]))

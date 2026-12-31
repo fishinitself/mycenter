@@ -1,5 +1,5 @@
 """The CI layer: a build in one form (CI-1..CI-3) and whose it is, whether it waits for me (CI-4..CI-8), approving (CI-10)."""
-import json, unittest
+import json, subprocess, unittest
 
 from home import TMP  # noqa: F401  first: the test home, before mycenter reads it
 from mycenter.rules import builds as rules
@@ -319,7 +319,7 @@ class GhEscapes(unittest.TestCase):
             seen.append(cmd[1:])
             code, out, err = next(it)
             return mock.Mock(returncode=code, stdout=out, stderr=err)
-        with mock.patch.object(connections.subprocess, "run", run):
+        with mock.patch.object(subprocess, "run", run):
             try:
                 out = connections.github.run(["api", "repos/o/r/actions/jobs/1/logs"], conf={"cli": "gh"})
             except RuntimeError as e:

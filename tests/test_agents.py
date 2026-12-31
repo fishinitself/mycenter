@@ -268,7 +268,7 @@ class Off(unittest.TestCase):
         from mycenter.services import connections
         from mycenter.settings import config
         full = {**config.get(), "agent": "claude", "helper": "claude", **c}
-        return [mock.patch.object(config, "get", lambda: full), mock.patch.object(connections.config, "get", lambda: full),
+        return [mock.patch.object(config, "get", lambda: full),
                 mock.patch.object(connections.codex, "exe", lambda: "/bin/codex")]
 
     def run_with(self, patches, fn):

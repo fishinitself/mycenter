@@ -7,6 +7,7 @@ import os, pathlib, re, shlex, subprocess, threading, time, uuid
 import urllib.parse
 
 from ..services import connections
+from ..services.kinds.codex import CodexError
 from ..settings import config, i18n
 from ..sessions import actions, codexlog, history, ops, tails
 from . import base
@@ -14,7 +15,7 @@ from .base import Agent
 
 LIST_TTL = 5          # the thread list and the terminals, asked at most this often
 DESKTOP = "Codex Desktop"
-OWN = history.CODEX_OWN   # CX-3: the board's own clients (connections.CodexServer.NAME, the spikes)
+OWN = history.CODEX_OWN   # CX-3: the board's own clients (kinds/codex.py CodexServer.NAME, the spikes)
 FOR_AGENT = history.CODEX_FOR_AGENT  # CX-3 (#429): Codex run for another agent's session (the Codex plugin of Claude Code)
 
 
@@ -127,7 +128,7 @@ class Codex(Agent):
             try:
                 threads = connections.codex.threads(since)
                 live = connections.codex.live
-            except connections.CodexError:
+            except CodexError:
                 threads, live = [], False
             self._cache = (now, threads, ttys, live)
             return threads, ttys, live
@@ -209,7 +210,7 @@ class Codex(Agent):
             return []
         try:
             connections.codex.call("thread/name/set", {"threadId": sid, "name": name})
-        except (connections.CodexError, OSError) as x:
+        except (CodexError, OSError) as x:
             raise i18n.UserError("codex_name", why=str(x)[:200])
         self._stale()  # the next look reads the new name
         return []
@@ -359,7 +360,7 @@ class Codex(Agent):
                 connections.codex.queue(sid, text)
             except subprocess.TimeoutExpired:  # ASG-22: Codex may have taken it and not answered in time
                 raise base.Unsure("codex_unsure")
-            except (connections.CodexError, OSError) as x:
+            except (CodexError, OSError) as x:
                 raise i18n.UserError("codex_queue", why=str(x)[:200])
 
     def focus(self, session):

@@ -1,4 +1,5 @@
-"""rules.md, Sources: the connections (SRC-1, SRC-2): only mycenter/services/connections.py calls a service."""
+"""rules.md, Sources: the connections (SRC-1, SRC-2, ARCH-4): only the connections (mycenter/services/connections.py, its
+registry, and the kinds behind it in mycenter/services/kinds/) call a service."""
 import os, re, sys, tempfile, unittest
 from unittest import mock
 
@@ -24,11 +25,17 @@ def code_files():
     return out
 
 
+def a_connection(path):
+    """ARCH-4: the registry or one of the kinds behind it."""
+    rel = os.path.relpath(path, ROOT).replace(os.sep, "/")
+    return rel == "mycenter/services/connections.py" or rel.startswith("mycenter/services/kinds/")
+
+
 def callers():
-    """The modules, apart from connections.py, that call a service."""
+    """The modules, apart from the connections, that call a service."""
     out = set()
     for f, path in code_files():
-        if f not in ("connections.py", "demo_cli.py"):  # demo_cli is the demo's gh and teamcity (DEMO-8): it answers calls, makes none
+        if not a_connection(path) and f != "demo_cli.py":  # demo_cli is the demo's gh and teamcity (DEMO-8): it answers calls, makes none
             src = open(path, encoding="utf-8").read()
             if any(NETWORK.search(line) and not line.lstrip().startswith("#") for line in src.splitlines()):
                 out.add(f)
@@ -45,7 +52,7 @@ class OneClient(unittest.TestCase):
         import ast
         found = []
         for f, path in code_files():
-            if f == "connections.py":
+            if a_connection(path):
                 continue
             for n in ast.parse(open(path, encoding="utf-8").read()).body:
                 body = [b for b in getattr(n, "body", []) if not (isinstance(b, ast.Expr) and isinstance(b.value, ast.Constant))]
@@ -63,6 +70,7 @@ class JiraVariants(unittest.TestCase):
 
     def test_mention_and_search(self):
         from mycenter.services import connections
+        from mycenter.services.kinds import base as kbase, exchange as kexchange
         j = connections.jira
         server, cloud = {"url": "https://jira.example.com"}, {"url": "https://acme.atlassian.net"}
         self.assertEqual((j.mention(server, "ann"), j.mention(cloud, "5b10")), ("[~ann]", "[~accountid:5b10]"))
@@ -79,14 +87,28 @@ class Registry(unittest.TestCase):
 
     def test_kinds(self):
         from mycenter.services import connections
+        from mycenter.services.kinds import base as kbase, exchange as kexchange
         self.assertEqual(set(connections.KINDS), KINDS)
         for kind, c in connections.KINDS.items():
             self.assertEqual(c.kind, kind)
             self.assertTrue(callable(c.test), kind)
 
+    def test_each_kind_is_its_own_module(self):
+        """ARCH-4 (#738): a kind is a module of services/kinds/ behind the shared contract; connections.py only makes one
+        of each (it defines no connection of its own)."""
+        import ast
+        from mycenter.services import connections
+        from mycenter.services.kinds import base
+        for kind, c in connections.KINDS.items():
+            self.assertEqual(type(c).__module__, "mycenter.services.kinds." + kind, kind)
+            self.assertIsInstance(c, base.Connection, kind)
+        with open(os.path.join(ROOT, "mycenter", "services", "connections.py"), encoding="utf-8") as f:
+            self.assertEqual([n.name for n in ast.parse(f.read()).body if isinstance(n, ast.ClassDef)], [])
+
     def test_settings_check_goes_through_the_connection(self):
         from mycenter.board import configure
         from mycenter.services import connections
+        from mycenter.services.kinds import base as kbase, exchange as kexchange
         for kind in KINDS:
             with mock.patch.object(connections.KINDS[kind], "test", return_value={"ok": False, "detail": "mocked " + kind}):
                 self.assertEqual(configure._settings_test(kind, {}), {"ok": False, "detail": "mocked " + kind})
@@ -94,6 +116,7 @@ class Registry(unittest.TestCase):
     def test_a_failing_check_is_an_answer(self):
         """SRC-10: an error of a source is its own: the check reports it, nothing is raised."""
         from mycenter.services import connections
+        from mycenter.services.kinds import base as kbase, exchange as kexchange
         r = connections.KINDS["jira"].test({"url": "http://127.0.0.1:9", "user": "u", "password": "p"})
         self.assertFalse(r["ok"])
         self.assertTrue(r["detail"])
@@ -105,16 +128,18 @@ class Interfaces(unittest.TestCase):
 
     def test_a_kind_without_its_methods_cannot_be_made(self):
         from mycenter.services import connections
+        from mycenter.services.kinds import base as kbase, exchange as kexchange
         from mycenter.sources import mailboxes, objects
-        for base in (connections.Connection, mailboxes.Box, objects.IssueSource):
+        for base in (kbase.Connection, mailboxes.Box, objects.IssueSource):
             with self.subTest(base=base.__name__), self.assertRaises(TypeError):
                 type("Half", (base,), {})({}) if base is mailboxes.Box else type("Half", (base,), {})()
 
     def test_the_exchange_box_reaches_its_connection(self):  # a keyword the connection does not take broke Exchange mail
         from mycenter.services import connections
+        from mycenter.services.kinds import base as kbase, exchange as kexchange
         from mycenter.sources import mailboxes
         conf = {"url": "https://mail.example.com/EWS/Exchange.asmx"}
-        with mock.patch.object(connections.Exchange, "call", autospec=True, return_value="<ok/>") as call:
+        with mock.patch.object(kexchange.Exchange, "call", autospec=True, return_value="<ok/>") as call:
             self.assertEqual(mailboxes.ExchangeBox(conf).call("<body/>"), "<ok/>")
         self.assertIs(call.call_args.kwargs["conf"], conf)
 

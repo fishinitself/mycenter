@@ -119,7 +119,7 @@ def pr_branch(info, known):
     try:
         if info["host"] == "gt":
             gt = next(c for c in cfgmod.sources("gitea") if connections.gitea.base(c) == info["base"])
-            return (connections.gitea.get(gt, connections.Gitea.pull(info["owner"], info["repo"], info["number"])).get("head") or {}).get("ref") or None
+            return (connections.gitea.get(gt, connections.gitea.pull(info["owner"], info["repo"], info["number"])).get("head") or {}).get("ref") or None
         if info["host"] == "gl":
             gl = next(c for c in cfgmod.sources("gitlab") if connections.gitlab.base(c) == info["base"])
             p = urllib.parse.quote(info["path"], safe="")

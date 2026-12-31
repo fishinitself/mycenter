@@ -22,6 +22,7 @@ import re, threading, time, urllib.parse
 
 from ..settings import config as cfgmod
 from ..services import connections
+from ..services.kinds.slack import SlackError
 from ..rules import attention, turn
 from . import feed, questions
 
@@ -32,7 +33,6 @@ _state = {"items": [], "ts": 0, "errors": []}
 _users = {}  # (team, user id) -> name
 
 
-SlackError = connections.SlackError
 
 
 def workspaces():

@@ -128,13 +128,13 @@ def gitea_of(url):
 def _prs(repo, branch):
     if repo["host"] == "gt":  # the pull requests of the branch (#223)
         gt = next((c for c in cfgmod.sources("gitea") if connections.gitea.base(c) == repo["base"]), None)
-        d = connections.gitea.get(gt, connections.Gitea.branch_pulls(repo["owner"], repo["repo"]), timeout=20) if gt else []
+        d = connections.gitea.get(gt, connections.gitea.branch_pulls(repo["owner"], repo["repo"]), timeout=20) if gt else []
         state = lambda p: "MERGED" if p.get("merged") else "OPEN" if p.get("state") == "open" else "DECLINED"
         return [{"url": p["html_url"], "label": f"{repo['repo']}#{p['number']}", "state": state(p), "title": p.get("title")}
                 for p in d or [] if (p.get("head") or {}).get("ref") == branch][:10]
     if repo["host"] == "gl":  # the merge requests of the branch (#184)
         gl = next((c for c in cfgmod.sources("gitlab") if connections.gitlab.base(c) == repo["base"]), None)
-        d = connections.gitlab.get(gl, connections.GitLab.branch_mrs(repo["path"], branch), timeout=20) if gl else []
+        d = connections.gitlab.get(gl, connections.gitlab.branch_mrs(repo["path"], branch), timeout=20) if gl else []
         st = {"opened": "OPEN", "merged": "MERGED", "closed": "DECLINED"}
         return [{"url": m["web_url"], "label": f"{repo['repo']}!{m['iid']}", "state": st.get(m.get("state"), "OPEN"), "title": m.get("title")}
                 for m in d or []]

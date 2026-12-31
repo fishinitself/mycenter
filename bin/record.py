@@ -1146,6 +1146,7 @@ def record_github_objects(sc, check):
     from unittest import mock
     from mycenter.rules import turn
     from mycenter.services import connections
+    from mycenter.services.kinds import base as kbase, bitbucket as kbitbucket, gitea as kgitea, github as kgithub
     from mycenter.sessions import links
     from mycenter.sources import choices, ghprojects, issues, objects, prs
     n, project_no = gho_world(sc)
@@ -1172,7 +1173,7 @@ def record_github_objects(sc, check):
     me = NOREPLY_LOGIN
     tr = turn.Rules.of({})
     tr.ask = None
-    with mock.patch.object(connections.GitHub, "run", run), mock.patch.object(connections.GitHub, "cli", lambda self, conf=None: "gh"):
+    with mock.patch.object(kgithub.GitHub, "run", run), mock.patch.object(kgithub.GitHub, "cli", lambda self, conf=None: "gh"):
         connections.github._me.clear()
         connections.github.login()
         for q, role in (("is:pr is:open author:@me archived:false", "author"), ("is:pr is:open review-requested:@me archived:false", "reviewer"),
@@ -1318,11 +1319,12 @@ def record_bitbucket(sc, pw, check):
     from unittest import mock
     from mycenter.rules import turn
     from mycenter.services import connections
+    from mycenter.services.kinds import base as kbase, bitbucket as kbitbucket, gitea as kgitea, github as kgithub
     from mycenter.sessions import links
     from mycenter.sources import objects, prs
     conf = {"url": BB_BASE, "user": "you", "password": pw["you"]}
     calls = {}
-    real_rest = connections._rest
+    real_rest = kbase.rest
 
     def rest(c, path, timeout=30):
         out = real_rest(c, path, timeout)
@@ -1331,7 +1333,7 @@ def record_bitbucket(sc, pw, check):
     tr = turn.Rules.of({})
     tr.ask = None
     p0 = next(p for p in sc["bitbucket"]["prs"] if p["author"] == "you")
-    with mock.patch.object(connections, "_rest", rest), mock.patch.object(connections.Bitbucket, "conf", lambda self: conf), \
+    with mock.patch.object(kbase, "rest", rest), mock.patch.object(kbitbucket.Bitbucket, "conf", lambda self: conf), \
             mock.patch.object(prs, "rules", lambda: {}):
         connections.bitbucket.check(conf)
         prs._bb_detail.clear()
@@ -1515,17 +1517,18 @@ def jr_board(text):
 def record_jira(sc, pw, board, keys, check):
     from unittest import mock
     from mycenter.services import connections
+    from mycenter.services.kinds import base as kbase, bitbucket as kbitbucket, gitea as kgitea, github as kgithub
     from mycenter.settings import config as cfgmod
     from mycenter.sources import choices, lists, tasks
     inst = {"url": JR_BASE, "user": "you", "password": pw["you"]}
     calls = {}
-    real_rest = connections._rest
+    real_rest = kbase.rest
 
     def rest(c, path, timeout=30):
         out = real_rest(c, path, timeout)
         calls[path] = {"system": "jira", "request": path, "answer": json.loads(jr_board(json.dumps(out)))}
         return out
-    with mock.patch.object(connections, "_rest", rest), \
+    with mock.patch.object(kbase, "rest", rest), \
             mock.patch.object(cfgmod, "sources", lambda kind, cfg=None: [inst] if kind == "jira" else []):
         connections.jira.check(inst)
         connections.jira.get(inst, "/rest/api/2/project")
@@ -1720,6 +1723,7 @@ def jc_keep(x):
 def jira_cloud(check):
     from unittest import mock
     from mycenter.services import connections
+    from mycenter.services.kinds import base as kbase, bitbucket as kbitbucket, gitea as kgitea, github as kgithub
     from mycenter.settings import config as cfgmod
     from mycenter.sources import choices, lists, tasks
     with open(os.path.join(ROOT, "demo", "scenario.json"), encoding="utf-8") as f:
@@ -1728,7 +1732,7 @@ def jira_cloud(check):
     me, board, keys = jc_world(conf, sc)
     time.sleep(5)  # the search index catches up with what was just made
     calls = {}
-    real_rest = connections._rest
+    real_rest = kbase.rest
 
     def scoped(path):
         """A search over all of the site's work kept to the project PAY (the site's other projects are the user's own)."""
@@ -1747,7 +1751,7 @@ def jira_cloud(check):
         board_path = jc_scrub(path, conf, me)
         calls[board_path] = {"system": "jira-cloud", "request": board_path, "answer": json.loads(jc_scrub(json.dumps(out), conf, me))}
         return out
-    with mock.patch.object(connections, "_rest", rest), \
+    with mock.patch.object(kbase, "rest", rest), \
             mock.patch.object(cfgmod, "sources", lambda kind, cfg=None: [conf] if kind == "jira" else []):
         connections.jira.check(conf)
         connections.jira.get(conf, "/rest/api/2/project")
@@ -1784,6 +1788,7 @@ BB11_IMG, BB11_OUT = "docker.io/atlassian/bitbucket:11", os.path.join(ROOT, "tes
 def bitbucket_11(keep):
     from unittest import mock
     from mycenter.services import connections
+    from mycenter.services.kinds import base as kbase, bitbucket as kbitbucket, gitea as kgitea, github as kgithub
     admin_pw = hashlib.sha1(os.urandom(16)).hexdigest()
     bb_down()
     try:
@@ -1952,6 +1957,7 @@ def gt_actions(sc, admin, pw):
 def record_gitea_ci(sc, token, failed, check):
     """DEMO-12: the requests the board sends for Gitea Actions (demo.gt_ci_requests), on the real Gitea."""
     from mycenter.services import connections
+    from mycenter.services.kinds import base as kbase, bitbucket as kbitbucket, gitea as kgitea, github as kgithub
     conf = {"url": GT_BASE, "token": token}
     jobs = gt_call(token, f"/api/v1/repos/{sc['gitea']['actions']['repo']}/actions/runs/{failed}/jobs")["jobs"]
     job = next(j["id"] for j in jobs if j.get("conclusion") == "failure")
@@ -2026,12 +2032,13 @@ def record_gitea(sc, token, check):
     from unittest import mock
     from mycenter.rules import turn
     from mycenter.services import connections
+    from mycenter.services.kinds import base as kbase, bitbucket as kbitbucket, gitea as kgitea, github as kgithub
     from mycenter.sessions import links
     from mycenter.settings import config as cfgmod
     from mycenter.sources import objects, prs
     conf = {"url": GT_BASE, "token": token}
     calls = {}
-    real = connections.Gitea.get
+    real = kgitea.Gitea.get
 
     def get(self, c, path, timeout=30):
         out = real(self, c, path, timeout)
@@ -2041,7 +2048,7 @@ def record_gitea(sc, token, check):
     tr.ask = None
     p0 = next(p for p in sc["gitea"]["prs"] if p["author"] == "you")
     owner, repo = p0["repo"].split("/")
-    with mock.patch.object(connections.Gitea, "get", get), mock.patch.object(prs, "rules", lambda: {}), \
+    with mock.patch.object(kgitea.Gitea, "get", get), mock.patch.object(prs, "rules", lambda: {}), \
             mock.patch.object(cfgmod, "sources", lambda kind, cfg=None: [conf] if kind == "gitea" else []):
         connections.gitea.check(conf)
         prs._gt_cache.clear()

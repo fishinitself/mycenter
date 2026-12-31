@@ -104,6 +104,7 @@ def thread_list():
     """The shape of one thread in thread/list, from a real codex on a Codex home made here and thrown away."""
     sys.path.insert(0, ROOT)
     from mycenter.services import connections
+    from mycenter.services.kinds import codex as kcodex
     home, tid = tempfile.mkdtemp(prefix="codex-home-"), "0199aaaa-bbbb-7ccc-8ddd-eeeeeeeeeeee"
     was = {k: v for k, v in os.environ.items() if k.startswith("CODEX_")}
     try:
@@ -120,7 +121,7 @@ def thread_list():
                             ("response_item", {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "a task"}]}),
                             ("event_msg", {"type": "user_message", "message": "a task", "kind": "plain"})):  # Codex lists a thread once the user said something
                 f.write(json.dumps({"timestamp": now, "type": typ, "payload": pl}) + "\n")
-        server = connections.CodexServer()
+        server = kcodex.CodexServer()
         try:
             got = server.call("thread/list", {"limit": 5, "sortKey": "updated_at"})
         finally:

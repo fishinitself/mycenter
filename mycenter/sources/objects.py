@@ -187,7 +187,7 @@ class PullRequests:
             base = connections.gitea.base(gt)
             m = re.match(re.escape(base) + r"/([^/]+)/([^/]+)/pulls/(\d+)$", url) if base else None
             if m:
-                d = connections.gitea.get(gt, connections.Gitea.pull(m[1], m[2], m[3]))
+                d = connections.gitea.get(gt, connections.gitea.pull(m[1], m[2], m[3]))
                 return {"title": d["title"], "state": "MERGED" if d.get("merged") else "OPEN" if d.get("state") == "open" else "CLOSED",
                         "branch": (d.get("head") or {}).get("ref"), "author": (d.get("user") or {}).get("login")}
         for gl in cfgmod.sources("gitlab"):  # a merge request: <server>/<group/project>/-/merge_requests/<iid>
@@ -204,8 +204,8 @@ class PullRequests:
                     "author": ((d.get("author") or {}).get("user") or {}).get("name")}
         return None
 
-gl_mrs, gl_mr, gl_discussions, gl_branch_mrs = (connections.GitLab.mrs, connections.GitLab.mr, connections.GitLab.discussions,
-                                                connections.GitLab.branch_mrs)  # the merge requests' requests (DEMO-12)
+gl_mrs, gl_mr, gl_discussions, gl_branch_mrs = (connections.gitlab.mrs, connections.gitlab.mr, connections.gitlab.discussions,
+                                                connections.gitlab.branch_mrs)  # the merge requests' requests (DEMO-12)
 
 
 jira, github, linear = JiraIssues(), GitHubIssues(), LinearIssues()

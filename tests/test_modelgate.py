@@ -134,7 +134,7 @@ class NoProjectSettings(unittest.TestCase):
             seen.append(cmd)
             return mock.Mock(returncode=0, stdout='{"result": "handoff"}', stderr="")
         handoff._jobs[("s1", "PAY-1")] = {}
-        with mock.patch.object(connections.subprocess, "run", run):
+        with mock.patch.object(subprocess, "run", run):
             handoff._run("s1", "PAY-1", TMP, "en")
         cmd = seen[0]
         self.assertIn("--fork-session", cmd)

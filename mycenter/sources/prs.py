@@ -584,7 +584,7 @@ def _gt_said(cs, me, tr):
 def _gt_detail(conn, owner, repo, n, updated):
     """A pull request's own read, its reviews (each with its comments on lines), its conversation and its head's
     status; read again when it changed."""
-    g = connections.Gitea
+    g = connections.gitea
     key = f"{connections.gitea.base(conn)}:{owner}/{repo}#{n}"
     pull = connections.gitea.get(conn, g.pull(owner, repo, n)) or {}
     fp = (updated, (pull.get("head") or {}).get("sha"))
@@ -605,7 +605,7 @@ def _gt_collect(conn, role, me, tr):
     base = connections.gitea.base(conn)
     roles = ["author"] if role == "author" else ["reviewer", "reviewed"]  # PR-7: those my review is asked in, and those I reviewed
     for r in roles:
-        for it in connections.gitea.get(conn, connections.Gitea.search(r)) or []:
+        for it in connections.gitea.get(conn, connections.gitea.search(r)) or []:
             full = (it.get("repository") or {}).get("full_name") or ""
             if not full or it.get("html_url") in seen:
                 continue
