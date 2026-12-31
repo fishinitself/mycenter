@@ -60,6 +60,11 @@ class Agent(abc.ABC):
         """AG-6: its desktop app is on this machine."""
         return False
 
+    def blind(self):
+        """AG-10 (#766): its list of live sessions is not known now (its source did not answer): a session missing from
+        it may still run, and nothing irreversible follows from its absence."""
+        return False
+
     @abc.abstractmethod
     def live_sessions(self, index):
         """The agent's live sessions, as the board shows them: {entry, pid, tty, host, status, ...}."""

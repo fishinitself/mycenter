@@ -117,8 +117,9 @@ def watch_assignments(live):
     """ASG-8, ASG-11 (#697, #701): the assignments handed over move on by their session's turns; the state is written
     only when one moves (tried on a copy first)."""
     st, now = actions.load_state(), time.time()
-    if any(assignments.watchable(a, now) for a in st.get("assignments", [])) and assignments.advance(copy.deepcopy(st), live, now):
-        actions.update_state(lambda s: assignments.advance(s, live, now))
+    blind = agents.blind()  # AG-10 (#766): a session missing from a list that failed is not gone
+    if any(assignments.watchable(a, now) for a in st.get("assignments", [])) and assignments.advance(copy.deepcopy(st), live, now, blind):
+        actions.update_state(lambda s: assignments.advance(s, live, now, blind))
     if assignments.recover(copy.deepcopy(st), now):  # ASG-13: a claim or a typing the board stopped in the middle of
         actions.update_state(lambda s: assignments.recover(s, now))
         assignments.forget_typed(actions.load_state())  # ASG-18: only after the write

@@ -50,6 +50,7 @@ class Base(unittest.TestCase):
     def setUp(self):
         self.d = tempfile.mkdtemp(dir=TMP)
         agents.codex._cache = (0.0, [], [], False)
+        agents.codex._good, agents.codex._blind = (0.0, []), False
         codexlog.LOG.entries.clear()
         codexlog.LOG.state.clear()
 
@@ -1355,6 +1356,37 @@ class ForAgents(unittest.TestCase):
                       "codex plugin marketplace upgrade mycenter"):
             self.assertIn(words, readme)
         self.assertNotIn("Run many Claude Code sessions", readme)
+class Blind(Base):
+    """AG-10 (#766): Codex not answering is no news: its last list stands in, marked stale, and the agent says its
+    list is not known; past KEEP the list is empty but still not known; an answer ends it."""
+
+    def test_a_failed_ask_keeps_the_last_list(self):
+        t = {"id": "t9", "cwd": "/w", "updatedAt": NOW - 60, "createdAt": NOW - 600, "status": {"type": "active", "activeFlags": []},
+             "originator": "Codex Desktop", "name": "Draft"}
+        mod = sys.modules["mycenter.agents.codex"]
+        answers = [[t], kcodex.CodexError("down"), kcodex.CodexError("down"), [t]]
+        def threads(since):
+            a = answers.pop(0)
+            if isinstance(a, Exception):
+                raise a
+            return a
+        clock = [NOW]
+        look = lambda: [(s["entry"]["id"], s["status"], bool(s.get("stale"))) for s in agents.codex.live_sessions(None)]
+        with mock.patch.object(agents.codex, "on", return_value=True), \
+                mock.patch.object(connections.codex, "threads", side_effect=threads), \
+                mock.patch.object(mod.codexlog, "cli_ttys", return_value=[]), \
+                mock.patch.object(codexlog.LOG, "update", return_value=None), \
+                mock.patch.object(mod.time, "time", side_effect=lambda: clock[0]), \
+                mock.patch("mycenter.sessions.actions.load_state", lambda: {}):
+            self.assertEqual((look(), agents.codex.blind()), ([("t9", "busy", False)], False))
+            clock[0] += mod.LIST_TTL + 1
+            self.assertEqual((look(), agents.codex.blind(), agents.blind()), ([("t9", "busy", True)], True, frozenset({"codex"})))
+            clock[0] += mod.KEEP + 1
+            self.assertEqual((look(), agents.codex.blind()), ([], True), "past KEEP: none shown, still not known")
+            clock[0] += mod.LIST_TTL + 1
+            self.assertEqual((look(), agents.codex.blind()), ([("t9", "busy", False)], False))
+
+
 class LeftThreads(Base):
     """CX-21: a Codex thread in the ChatGPT app taken off the board stays off until its next turn."""
 

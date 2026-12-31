@@ -65,6 +65,11 @@ def of(session):
     return AGENTS.get(name or "") or claude
 
 
+def blind():
+    """AG-10 (#766): the agents whose live list is not known now."""
+    return frozenset(a.name for a in AGENTS.values() if a.blind())
+
+
 def live_sessions(index):
     """AG-1: every agent's live sessions, each saying whose it is ("agent")."""
     out = []

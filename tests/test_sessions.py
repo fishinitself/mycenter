@@ -1308,6 +1308,29 @@ class Assignments(unittest.TestCase):
         self.assertEqual(tab["history"][-1][0], "done")
         self.assertEqual(len(tab["history"]), 4, "queued, delivered, working, done: once each")
 
+    def test_a_list_that_failed_ends_no_work(self):
+        """AG-10 (#766): a Codex session missing from a list Codex did not give is not gone: its work goes on being
+        working, and the next answer decides (here: it ended with a mark of its own)."""
+        T = 1_000_000
+        iso = lambda x: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(x))
+        st: dict = {}
+        cx = self.asg.make(st, "cx", "codex", "codex", "C", "r3", now=T, prompt0=T - 600)
+        S = lambda status, mark=None: {"status": status, "entry": {"last_prompt_ts": iso(T + 2), "prompts": [[iso(T + 2), core.prompt_key("C")]],
+                                                                   "turn_mark": mark and {"mark": mark, "since": iso(T + 50)}}}
+        self.asg.advance(st, {"cx": S("busy")}, now=T + 5)
+        self.assertEqual(cx["state"], "working")
+        for k in range(3):  # Codex does not answer: the session is missing, its agent is blind
+            self.assertFalse(self.asg.advance(st, {}, now=T + 10 + k * 600, blind=frozenset({"codex"})))
+        self.assertEqual(cx["state"], "working")
+        self.asg.advance(st, {}, now=T + 3000, blind=frozenset({"claude"}))  # another agent's blindness is not this one's
+        self.assertEqual(cx["state"], "done", "known gone: done")
+        cx2 = self.asg.make(st, "cx2", "codex", "codex", "C", "r4", now=T, prompt0=T - 600)
+        live = {"cx2": S("busy")}; live["cx2"]["entry"]["prompts"] = [[iso(T + 2), core.prompt_key("C")]]
+        self.asg.advance(st, live, now=T + 5)
+        self.asg.advance(st, {}, now=T + 20, blind=frozenset({"codex"}))
+        self.asg.advance(st, {"cx2": S("idle", "✅")}, now=T + 60)  # it answers again: the turn ended with its mark
+        self.assertEqual((cx2["state"], cx2.get("mark")), ("done", "✅"))
+
     def test_working_ones_reach_the_page_and_are_watched(self):
         """ASG-5, ASG-8: a working one is sent however long ago it began; the board's loop moves them only when one may."""
         from mycenter.board import watch
@@ -1322,6 +1345,27 @@ class Assignments(unittest.TestCase):
             self.assertEqual((a["state"], len(calls)), ("done", 1))
             watch.watch_assignments({})
             self.assertEqual(len(calls), 1, "nothing to move: the state is not written")
+
+    def test_the_loop_asks_who_is_blind(self):
+        """AG-10 (#766): the board's loop passes the agents whose list failed: a Codex session missing then is not gone."""
+        from mycenter import agents
+        from mycenter.board import watch
+        T = 10_000_000
+        st: dict = {}
+        a = self.asg.make(st, "w", "codex", "codex", "T", "r", now=T - 60)
+        a["state"] = "working"
+        calls = []
+        with mock.patch.multiple(actions, load_state=lambda: self.asg.normalize(st), update_state=lambda fn: calls.append(fn(self.asg.normalize(st)))):
+            with mock.patch.object(agents, "blind", return_value=frozenset({"codex"})):
+                watch.watch_assignments({})
+                self.assertEqual((a["state"], calls), ("working", []))
+                b = self.asg.make(st, "c", "claude", "tab", "U", "r2", now=T - 60)
+                b["state"] = "working"  # Claude's list was given: its session is gone, and the state is written
+                watch.watch_assignments({})
+                self.assertEqual((a["state"], b["state"], len(calls)), ("working", "done", 1))
+            with mock.patch.object(agents, "blind", return_value=frozenset()):
+                watch.watch_assignments({})
+            self.assertEqual(a["state"], "done")
 
     def test_what_it_is_about(self):
         """ASG-9: the PR's, mail's and item's titles are kept with the assignment."""

@@ -14,6 +14,7 @@ from . import base
 from .base import Agent
 
 LIST_TTL = 5          # the thread list and the terminals, asked at most this often
+KEEP = 1800           # AG-10 (#766): while Codex does not answer, its last list stands in for at most this long
 DESKTOP = "Codex Desktop"
 OWN = history.CODEX_OWN   # CX-3: the board's own clients (kinds/codex.py CodexServer.NAME, the spikes)
 FOR_AGENT = history.CODEX_FOR_AGENT  # CX-3 (#429): Codex run for another agent's session (the Codex plugin of Claude Code)
@@ -73,6 +74,8 @@ class Codex(Agent):
 
     def __init__(self):
         self._cache: tuple = (0.0, [], [], False)  # (when, threads, terminals, live statuses)
+        self._good: tuple = (0.0, [])  # AG-10 (#766): the last list Codex gave: (when, threads)
+        self._blind = False  # AG-10: the last ask failed: who is missing from the list is not known to be gone
         self._lock = threading.Lock()
         self._ready: tuple = (0.0, False)  # (when asked, setup_ready)
         self._ids: dict = {}  # a rollout file -> (its mtime, its thread's id or None): its first line read once
@@ -128,8 +131,12 @@ class Codex(Agent):
             try:
                 threads = connections.codex.threads(since)
                 live = connections.codex.live
+                self._good, self._blind = (now, threads), False
             except CodexError:
-                threads, live = [], False
+                # AG-10 (#766): no answer is no news: the last list stands in (marked stale), never an empty one that
+                # would end every session's work; after KEEP with no answer the list is empty, but still not known
+                threads = self._good[1] if now - self._good[0] < KEEP else []
+                live, self._blind = False, True
             self._cache = (now, threads, ttys, live)
             return threads, ttys, live
 
@@ -138,6 +145,7 @@ class Codex(Agent):
             return []
         now = time.time()
         threads, ttys, _live = self._look(now)
+        blind = self.blind()
         recent = now - float(self.settings().get("live_hours") or 8) * 3600
         free = sorted(ttys, key=lambda t: -(t[3] or 0))  # the newest process first
         out = []
@@ -183,7 +191,7 @@ class Codex(Agent):
                         "status_since": t.get("updatedAt") or 0, "came": t.get("createdAt") or 0, "registry_cwd": t.get("cwd"),
                         "entry": ent, "host": "app" if desktop else "term" if tty else "other", "app_id": None,
                         "waiting_for": waiting, "link": "codex://threads/" + urllib.parse.quote(sid) if desktop else None,
-                        **({"orphan": True} if orphan else {})})
+                        **({"orphan": True} if orphan else {}), **({"stale": True} if blind else {})})
         return out
 
     def capabilities(self, host):
@@ -273,6 +281,10 @@ class Codex(Agent):
         now = time.time()
         actions.update_state(lambda st: st.setdefault("codex_left", {}).__setitem__(sid, now))
         self._stale()
+
+    def blind(self):
+        """AG-10 (#766): Codex did not answer the last ask for its threads."""
+        return self.on() and self._blind
 
     def _stale(self):
         with self._lock:

@@ -2677,6 +2677,17 @@ try {
     return out.join();
   })()`, "the Summary loading");
   if (sumLoad !== Array(17).fill(true).join()) errors.push("the Summary loading (SUM-5a, #762): " + sumLoad);
+  // AG-10 (#766): a session its agent did not answer about is the last known state: dimmed, and its card says so,
+  // folded (a Board row) and open alike
+  const staleCard = await ev(`(() => {
+    const s = {entry: {id: "st1"}, name: "Old", agent: "codex", lane: "busy", status_since: Date.now() / 1000 - 20, label: {code: "working"},
+      tree: {roots: [], groups: {owned: [], mention: [], hidden: []}}, stale: true};
+    const row = liveCard(s); OPEN.add("st1"); const card = liveCard(s); OPEN.delete("st1");
+    const fresh = liveCard({...s, stale: false});
+    return [row, card].map(c => c.classList.contains("stale") && c.title === t("staleTip", "Codex") && getComputedStyle(c).opacity !== "1")
+      .concat(!fresh.classList.contains("stale")).join();
+  })()`, "a stale card");
+  if (staleCard !== "true,true,true") errors.push("a stale card (AG-10, #766): " + staleCard);
   // PANE-19 (#587): narrow windows: Settings (the agents' table, the last tab in sight), Summary's head, the picker, Search
   for (const width of [390, 740]) {
     await cmd("Emulation.setDeviceMetricsOverride", {width, height: 800, deviceScaleFactor: 1, mobile: false});

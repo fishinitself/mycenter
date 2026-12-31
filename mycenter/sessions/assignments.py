@@ -208,14 +208,14 @@ def watchable(a, now):
     return a["state"] == WORKING or (a["state"] in WATCH and now - a["history"][-1][1] < RECENT)
 
 
-def advance(st, live, now=None):
+def advance(st, live, now=None, blind=frozenset()):
     """ASG-8, ASG-11 (#697, #701): the assignments handed over move on by their session's turns (inside update_state;
     live: {sid: session}); True when one moved. Handed over or sent, it is working once the session's log has a prompt
     newer than the one it had when the task was handed (prompt0) and from the hand-over on, one no other assignment of
     the session took already (an app's session: once it works on after its Stop hook took it). Working, it is done
     once the session is not busy and its turn has a mark of its own (kept), or after QUIET of continuous quiet with
     none: a busy moment starts the quiet again, and waiting for an approval is not quiet; a session that went away
-    ends it."""
+    ends it, unless its agent's list is not known now (blind, AG-10): no answer is not a session gone."""
     now, moved = now or time.time(), False
     lst = st.get("assignments", [])
     for a in lst:
@@ -223,6 +223,8 @@ def advance(st, live, now=None):
             continue
         s, since = live.get(a["sid"]), a["history"][-1][1]
         if not s:
+            if (a.get("agent") or "claude") in blind:
+                continue  # AG-10 (#766): its agent did not answer: it may still work; the next answer says
             if a["state"] == WORKING:
                 _to(a, DONE, now)
                 moved = True

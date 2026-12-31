@@ -1339,6 +1339,12 @@ AG-9. Settings' agents tab asks the same of each agent, side by side (#438): the
       keeps its own, and the desktop apps' new sessions take the app's own (the table says so for Codex). The config
       tools set Codex's too (`codex_model`, `codex_effort`, `codex_permissions`). Each agent's Advanced is below.
 
+AG-10. **No answer is no news** (#766). When an agent's source of live sessions does not answer (Codex's app-server
+down or timing out), its list is not known: the agent says so (`blind`). The board shows its last list (for 30 min at
+most) with each card dimmed and saying it is the last known state. Nothing irreversible follows from a session missing
+from a list that was not given: an assignment working in it stays working (ASG-11) until the agent answers again and
+its next answer decides. An empty list the agent did give still means its sessions ended.
+
 ## Codex
 
 Codex is the board's second agent (#247): its command line and its desktop app (in ChatGPT.app). For now the board
