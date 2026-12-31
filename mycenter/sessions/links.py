@@ -41,7 +41,7 @@ def remote_url(cwd):
         if not _urls["loaded"]:
             _urls["loaded"] = True
             try:
-                with open(REMOTES) as f:
+                with cfgmod.read_open(REMOTES) as f:
                     got = json.load(f)
                 _urls["map"].update({k: v for k, v in got.items() if isinstance(v, list) and len(v) == 2} if isinstance(got, dict) else {})
             except (OSError, ValueError):

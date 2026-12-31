@@ -728,7 +728,7 @@ def _events(old, new, pr):
 
 def _load_store():
     try:
-        with open(STORE) as f:
+        with cfgmod.read_open(STORE) as f:
             return json.load(f)
     except Exception:
         return {"fp": {}, "events": {}}

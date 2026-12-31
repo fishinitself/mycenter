@@ -176,7 +176,7 @@ def build(root, pids, scenario=SCENARIO, now=None, home=None, mock=""):
            "github": None, **(sources(mock, sc, root) if mock else {}), **({"codex": {"on": True}} if sc.get("codex") and mock else {})}  # DEMO-7: without its own gh, none (gh reads the user's GitHub)
     with open(os.path.join(data, "config.json"), "w", encoding="utf-8") as f:
         json.dump(cfg, f, indent=1)
-    with open(os.path.join(root, ".mycenter-demo"), "w") as f:  # bin/demo removes only a directory with this mark
+    with open(os.path.join(root, ".mycenter-demo"), "w", encoding="utf-8") as f:  # bin/demo removes only a directory with this mark
         f.write("the MY CENTER demo's world\n")
     return {"claude": claude, "data": data, "live": live}
 

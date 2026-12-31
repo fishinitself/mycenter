@@ -265,7 +265,7 @@ def refs(r):
 
 def load_journal():
     try:
-        with open(JOURNAL_PATH) as f:
+        with config.read_open(JOURNAL_PATH) as f:
             j = json.load(f)
         return j if isinstance(j, dict) else {}
     except (OSError, ValueError):

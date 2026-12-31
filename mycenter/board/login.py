@@ -22,7 +22,7 @@ FOLDER = %r
 
 def ver(root):
     try:
-        with open(os.path.join(root, ".claude-plugin", "plugin.json")) as f:
+        with open(os.path.join(root, ".claude-plugin", "plugin.json"), encoding="utf-8") as f:
             return tuple(int(x) for x in json.load(f)["version"].split("."))
     except Exception:
         return ()

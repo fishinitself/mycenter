@@ -15,7 +15,16 @@ def private_open(path, mode="w", **kw):
         m = stat.S_IMODE(os.fstat(fd).st_mode)
         if m & 0o077:
             os.fchmod(fd, m & ~0o077)
+    if "b" not in mode:
+        kw.setdefault("encoding", "utf-8")  # ARCH-18 (#770): the board's files are UTF-8 on every system
     return os.fdopen(fd, mode, **kw)
+
+
+def read_open(path):
+    """ARCH-18 (#770): a file the board wrote, as text to read (json.load, read()), by read_text: UTF-8, or an older
+    board's file in the Windows code page. OSError when it is not there."""
+    import io
+    return io.StringIO(read_text(path))
 
 
 def private_dir(path):

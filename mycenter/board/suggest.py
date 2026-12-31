@@ -22,7 +22,7 @@ TTL = 60
 
 def _load():
     try:
-        with open(PATH) as f:
+        with config.read_open(PATH) as f:
             st = json.load(f)
         return st if isinstance(st, dict) else {}
     except (OSError, ValueError):

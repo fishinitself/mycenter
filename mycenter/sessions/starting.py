@@ -69,7 +69,7 @@ def waiting(live_ids, now=None):
             if sid in live_ids or age > KEEP:
                 os.remove(p)  # it came up, or it is long gone
                 continue
-            with open(p) as f:
+            with open(p, encoding="utf-8") as f:
                 tty = f.read().strip()
         except OSError:
             continue

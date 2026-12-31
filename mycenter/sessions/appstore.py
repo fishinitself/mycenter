@@ -42,7 +42,7 @@ def records():
             kept = _files.get(path)
             if not kept or kept[0] != mt:
                 try:
-                    with open(path) as f:
+                    with open(path, encoding="utf-8") as f:
                         d = json.load(f)
                 except (OSError, ValueError):
                     continue
@@ -63,7 +63,7 @@ def _load():
         return
     _open["loaded"] = True
     try:
-        with open(OPEN_PATH) as f:
+        with cfgmod.read_open(OPEN_PATH) as f:
             got = json.load(f)
         if isinstance(got, dict):
             _open["map"].update({k: v for k, v in got.items() if isinstance(v, (int, float))})

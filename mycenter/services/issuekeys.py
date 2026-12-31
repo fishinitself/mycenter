@@ -12,7 +12,7 @@ def projects_by_instance():
     urls = sorted(j["url"] for j in config.sources("jira"))
     c = None
     try:
-        with open(path) as f:
+        with config.read_open(path) as f:
             c = json.load(f)
         if c.get("urls") == urls and c.get("by_url") and time.time() - c.get("ts", 0) < 86400:
             return c["by_url"]

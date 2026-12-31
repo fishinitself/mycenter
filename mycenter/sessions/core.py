@@ -365,7 +365,7 @@ class Index:
         self.reading = threading.RLock()
         self.entries = {}
         try:
-            with open(self.path) as f:
+            with cfgmod.read_open(self.path) as f:
                 data = json.load(f)
             self.version = data.get("version") if isinstance(data, dict) else None
             if isinstance(data, dict) and data.get("version") == index_version():
@@ -558,7 +558,7 @@ def live_sessions(index):
     out, regs = [], []
     for f in glob.glob(os.path.join(CLAUDE, "sessions", "*.json")):
         try:
-            with open(f) as fh:
+            with open(f, encoding="utf-8") as fh:
                 d = json.load(fh)
         except Exception:
             continue

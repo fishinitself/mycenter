@@ -14,7 +14,7 @@ STATE_PATH = os.path.join(DATA, "state.json")
 
 def load_state():
     try:
-        with open(STATE_PATH) as f:
+        with cfgmod.read_open(STATE_PATH) as f:
             return assignments.normalize(json.load(f))  # ASG-16: queue entries from before it, read as entries
     except Exception:
         return {"notes": {}, "tasks": {}, "dir_by_prefix": {}}
@@ -254,7 +254,7 @@ _MISSING = object()
 
 def _settings_snapshot():
     try:
-        with open(CLAUDE_SETTINGS) as f:
+        with open(CLAUDE_SETTINGS, encoding="utf-8") as f:
             d = json.load(f)
     except Exception:
         return None
@@ -265,7 +265,7 @@ def _settings_restore(snap):
     if snap is None:
         return
     try:
-        with open(CLAUDE_SETTINGS) as f:
+        with open(CLAUDE_SETTINGS, encoding="utf-8") as f:
             d = json.load(f)
     except Exception:
         return
@@ -277,7 +277,7 @@ def _settings_restore(snap):
         else:
             d[k] = v
     tmp = CLAUDE_SETTINGS + ".mycenter.tmp"
-    with open(tmp, "w") as f:
+    with open(tmp, "w", encoding="utf-8") as f:
         json.dump(d, f, ensure_ascii=False, indent=2)
         f.write("\n")
     os.replace(tmp, CLAUDE_SETTINGS)

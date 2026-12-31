@@ -208,3 +208,57 @@ class Docs(unittest.TestCase):
                 text = f.read()
             self.assertIn("ROADMAP.md", text, doc)
             self.assertNotIn("PLAN.md", text, doc)
+
+
+def text_opens(src):
+    """ARCH-18 (#770): the lines of built-in open() calls in text mode with no encoding (Windows would use its code page)."""
+    out = []
+    for n in ast.walk(ast.parse(src)):
+        if not (isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "open"):
+            continue
+        mode = n.args[1] if len(n.args) > 1 else next((k.value for k in n.keywords if k.arg == "mode"), None)
+        binary = isinstance(mode, ast.Constant) and "b" in str(mode.value)
+        if not binary and not any(k.arg == "encoding" for k in n.keywords):
+            out.append(n.lineno)
+    return out
+
+
+class Encoding(unittest.TestCase):
+    """ARCH-18 (#770): the board's files are UTF-8 on every system: no open() in text mode without an encoding;
+    private_open writes UTF-8 by itself; read_open reads an older board's file in the Windows code page."""
+
+    def test_the_scan_sees_a_text_open(self):  # a scan that sees nothing would pass the rest
+        self.assertEqual(text_opens('open(p)\nopen(p, "w")\nopen(p, "rb")\nopen(p, encoding="utf-8")\nopen(p, mode="wb")\nx.open(p)'), [1, 2])
+
+    def test_no_text_open_without_an_encoding(self):
+        bad = []
+        files = [os.path.join(ROOT, "server.py")] + [os.path.join(d, f) for d, _, fs in os.walk(os.path.join(ROOT, "mycenter")) for f in fs if f.endswith(".py")]
+        for path in files:
+            with open(path, encoding="utf-8") as fh:
+                bad += [f"{os.path.relpath(path, ROOT)}:{n}" for n in text_opens(fh.read())]
+        self.assertEqual(bad, [], "open() in text mode needs encoding=\"utf-8\" (or config.read_open / private_open)")
+
+    def test_written_and_read_as_utf8_whatever_the_system_says(self):
+        import locale, tempfile
+        from unittest import mock
+        from home import TMP  # noqa: F401  the test home
+        from mycenter.settings import config
+        d = tempfile.mkdtemp(dir=TMP)
+        p = os.path.join(d, "s.json")
+        with config.private_open(p) as f:
+            f.write("✅ — é")
+        with open(p, "rb") as f:
+            self.assertEqual(f.read(), "✅ — é".encode("utf-8"))
+        real = os.fdopen  # this system's default may be UTF-8 already: private_open must say it, not rely on it
+        with mock.patch.object(config.os, "fdopen", side_effect=lambda fd, mode, **kw: real(fd, mode, **kw)) as fdopen:
+            with config.private_open(p + ".2") as f:
+                f.write("x")
+            with config.private_open(p + ".2", "wb") as f:
+                f.write(b"x")
+        self.assertEqual([c.kwargs.get("encoding") for c in fdopen.call_args_list], ["utf-8", None])
+        self.assertEqual(config.read_open(p).read(), "✅ — é")
+        with open(p, "wb") as f:  # an older board on Windows wrote its code page
+            f.write("café — ok".encode("cp1252"))
+        with mock.patch.object(locale, "getpreferredencoding", return_value="cp1252"):
+            self.assertEqual(config.read_open(p).read(), "café — ok")
+
