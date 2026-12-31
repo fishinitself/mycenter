@@ -7,7 +7,7 @@ import {FRONT, LAST, NODES, SEARCH, applySections, checkSources, fitViewSw, load
 import {drawSettings, openSettings, renderArchive, saveSettings, setSettingsTab} from "./settings.js";
 import {openFind} from "./search.js";
 // dialogs
-document.querySelectorAll("[data-close]").forEach(b => b.onclick = () => b.closest("dialog").close());
+function wireClose() { document.querySelectorAll("[data-close]").forEach(b => b.onclick = () => b.closest("dialog").close()); }
 async function loadProjects() {
   const ps = await api("/api/projects");
   $("projList").replaceChildren(...ps.map(p => el("option", {value: p})));
@@ -243,26 +243,30 @@ const searchDone = () => { setQBack($("q").value.trim()); clearSearch(); };  // 
 // a search is a way to get somewhere: once a found item is acted on (go to or resume a session, create one, open
 // a link), the board shows everything again. Expanding a card, "+N", "⋯", ✕ and mail actions keep the search,
 // so several found items can be handled one after another
-document.querySelector("main").addEventListener("click", ev => {
-  if (!qWords().length || ev.target.closest("summary")) return;
-  const b = ev.target.closest("a[target=_blank], button, .pk-row");
-  const go = b && (b.matches("a, .pk-row, button.primary") || /^[→↻]/.test(b.textContent) || [t("create"), t("goTo")].includes(b.textContent));
-  if (go) setTimeout(searchDone);  // after the click's own handler has run
-}, true);
-document.addEventListener("keydown", ev => {  // "/" jumps to the search, as on GitHub; 1 2 switch the view, \\ the right column
-  const free = !ev.target.closest("input,textarea,select,[contenteditable]") && !document.querySelector("dialog[open]") && !ev.metaKey && !ev.ctrlKey && !ev.altKey;
-  if (free && ["1", "2"].includes(ev.key)) { ev.preventDefault(); pickView(["board", "map"][+ev.key - 1]); return; }  // PANE-7
-  if (free && ev.key === "\\") { ev.preventDefault(); setSide(document.documentElement.dataset.side === "off"); return; }
-  if (((free && ev.key === "/") || (isCmd(ev) && ev.key.toLowerCase() === "k")) && !document.querySelector("dialog[open]")) {
-    ev.preventDefault(); openFind();
-  }
-});
+function wireSearchKeys() {
+  document.querySelector("main").addEventListener("click", ev => {
+    if (!qWords().length || ev.target.closest("summary")) return;
+    const b = ev.target.closest("a[target=_blank], button, .pk-row");
+    const go = b && (b.matches("a, .pk-row, button.primary") || /^[→↻]/.test(b.textContent) || [t("create"), t("goTo")].includes(b.textContent));
+    if (go) setTimeout(searchDone);  // after the click's own handler has run
+  }, true);
+  document.addEventListener("keydown", ev => {  // "/" jumps to the search, as on GitHub; 1 2 switch the view, \\ the right column
+    const free = !ev.target.closest("input,textarea,select,[contenteditable]") && !document.querySelector("dialog[open]") && !ev.metaKey && !ev.ctrlKey && !ev.altKey;
+    if (free && ["1", "2"].includes(ev.key)) { ev.preventDefault(); pickView(["board", "map"][+ev.key - 1]); return; }  // PANE-7
+    if (free && ev.key === "\\") { ev.preventDefault(); setSide(document.documentElement.dataset.side === "off"); return; }
+    if (((free && ev.key === "/") || (isCmd(ev) && ev.key.toLowerCase() === "k")) && !document.querySelector("dialog[open]")) {
+      ev.preventDefault(); openFind();
+    }
+  });
+}
 
 const setHdr = () => document.documentElement.style.setProperty("--hdr", document.querySelector("header").offsetHeight + "px");
-setHdr(); window.addEventListener("resize", setHdr); new ResizeObserver(setHdr).observe(document.querySelector("header"));
-document.addEventListener("fullscreenchange", () => { const on = !!document.fullscreenElement;
-  $("bFull").replaceChildren(icon(on ? "min" : "max")); $("bFull").title = t(on ? "exitFullScreen" : "fullScreen"); });
-for (const b of document.querySelectorAll(".viewsw button")) b.onclick = () => b.parentElement.classList.contains("compact") ? viewMenu(b) : pickView(b.dataset.view);
+function wireHeader() {
+  setHdr(); window.addEventListener("resize", setHdr); new ResizeObserver(setHdr).observe(document.querySelector("header"));
+  document.addEventListener("fullscreenchange", () => { const on = !!document.fullscreenElement;
+    $("bFull").replaceChildren(icon(on ? "min" : "max")); $("bFull").title = t(on ? "exitFullScreen" : "fullScreen"); });
+  for (const b of document.querySelectorAll(".viewsw button")) b.onclick = () => b.parentElement.classList.contains("compact") ? viewMenu(b) : pickView(b.dataset.view);
+}
 // power: close every session (busy ones once Claude finishes) and open them all again later, in their tab order
 function renderPower(po, nLive, pon) {
   const b = $("bPower");
@@ -347,20 +351,25 @@ function themePreview(th, doc) {  // a scaled copy of the board in the theme
   return el("div", {class: "tp-board", style: `width:${W}px;height:${Math.round(doc.h * k)}px`}, f);
 }
 // #chains: open the first chain graph (handy for screenshots)
-if (location.hash === "#chains" || location.hash === "#ungroup") setTimeout(() => document.querySelector('.chain button')?.click(), 2500);
-if (location.hash === "#props") setTimeout(() => LAST && LAST.live[0] && openProps(LAST.live[0]), 2500);
-if (location.hash.startsWith("#create=")) setTimeout(() => { openPicker(); openCreate(location.hash.slice(8)); }, 800);
-if (location.hash.startsWith("#settings")) setTimeout(() => openSettings().then(() => { const tb = location.hash.split("=")[1]; if (tb) { setSettingsTab(["questions", "issues", "attention"].includes(tb) ? "lists" : tb); drawSettings(); } }), 800);
-if (location.hash === "#tasks") setTimeout(() => openPicker(), 500);
-if (location.hash === "#ungroup") setTimeout(() => document.querySelector('.pipe-sub a')?.click(), 4000);
+function hashActions() {
+  if (location.hash === "#chains" || location.hash === "#ungroup") setTimeout(() => document.querySelector('.chain button')?.click(), 2500);
+  if (location.hash === "#props") setTimeout(() => LAST && LAST.live[0] && openProps(LAST.live[0]), 2500);
+  if (location.hash.startsWith("#create=")) setTimeout(() => { openPicker(); openCreate(location.hash.slice(8)); }, 800);
+  if (location.hash.startsWith("#settings")) setTimeout(() => openSettings().then(() => { const tb = location.hash.split("=")[1]; if (tb) { setSettingsTab(["questions", "issues", "attention"].includes(tb) ? "lists" : tb); drawSettings(); } }), 800);
+  if (location.hash === "#tasks") setTimeout(() => openPicker(), 500);
+  if (location.hash === "#ungroup") setTimeout(() => document.querySelector('.pipe-sub a')?.click(), 4000);
+}
 // CARD-14: a press of the mouse is let finish before the cards are drawn again, so the click it makes is not lost
 let PRESSED = 0;
-addEventListener("pointerdown", () => { PRESSED = Date.now(); }, true);
-for (const k of ["pointerup", "pointercancel"]) addEventListener(k, () => setTimeout(() => { PRESSED = 0; }), true);  // after the click
+function wirePress() {
+  addEventListener("pointerdown", () => { PRESSED = Date.now(); }, true);
+  for (const k of ["pointerup", "pointercancel"]) addEventListener(k, () => setTimeout(() => { PRESSED = 0; }), true);  // after the click
+}
 const released = async () => { while (PRESSED && Date.now() - PRESSED < 1500) await new Promise(r => setTimeout(r, 30)); };
 
 // G58 (#735): what this script does once at the page's start, called by main.js once every module has run
 function startDialogs() {
+  wireClose(); wireSearchKeys(); wireHeader(); wirePress();
   $("nCwd").onfocus = () => { $("nDir").checked = true; };
   $("dNew").addEventListener("input", newSum); $("dNew").addEventListener("change", newSum);
   $("dJira").addEventListener("input", jiraSum); $("dJira").addEventListener("change", jiraSum);
@@ -432,6 +441,7 @@ function startDialogs() {
   { const q0 = new URLSearchParams(location.search).get("q"); if (q0) $("q").value = q0; }  // ?q=... opens the board with a search
   // ASG-21, ASG-22: the first loads and the state's polling start here, once every module has run (main.js)
   loadArchive(); loadProjects(); loadPrs(); loadCal(); loadMail(); setTimeout(loadFeeds, 1500); paceLoop();
+  hashActions();  // #chains, #props, #create=, #settings, #tasks, #ungroup: for screenshots and links
   if ($("q").value.trim()) setTimeout(runSearch, 1500);
   every(loadMail, 30000);
   every(loadCal, 120000);

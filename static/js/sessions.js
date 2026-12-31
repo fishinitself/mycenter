@@ -254,12 +254,14 @@ function since(ts, prefix = "", suffix = "", precise = false) {
 // CARD-42 (#484): a Board row that waits for me stands out more the longer it waits: from 10 minutes, then from an hour
 const WAIT_STEPS = [600, 3600];
 const waitStep = sec => String(WAIT_STEPS.filter(x => sec >= x).length);
-setInterval(() => document.querySelectorAll("[data-since]").forEach(sp => {
-  const sec = Date.now() / 1000 - +sp.dataset.since;
-  sp.textContent = sp.dataset.prefix + fmtSince(sec, !!sp.dataset.precise) + sp.dataset.suffix;
-  const row = sp.closest(".card.v-board.lane-me");  // the step follows the time, not only a new state of the row
-  if (row && row.dataset.wait !== waitStep(sec)) row.dataset.wait = waitStep(sec);
-}), 1000);
+function tickSince() {  // every second: the times shown, and a waiting row's step
+  setInterval(() => document.querySelectorAll("[data-since]").forEach(sp => {
+    const sec = Date.now() / 1000 - +sp.dataset.since;
+    sp.textContent = sp.dataset.prefix + fmtSince(sec, !!sp.dataset.precise) + sp.dataset.suffix;
+    const row = sp.closest(".card.v-board.lane-me");  // the step follows the time, not only a new state of the row
+    if (row && row.dataset.wait !== waitStep(sec)) row.dataset.wait = waitStep(sec);
+  }), 1000);
+}
 
 // expanded cards survive refreshes and reloads; only the user folds them (CARD-19): a session that moves on does not
 let OPEN = new Set();
@@ -292,7 +294,7 @@ function cardHeights(box) {
   }
   for (const id of [...CARD_H.keys()]) if (!open.has(id)) CARD_H.delete(id);
 }
-addEventListener("resize", () => cardResize());
+function wireResize() { addEventListener("resize", () => cardResize()); }
 function toggle(id) {
   cardResize(id);
   // an open chain graph also keeps a card wide, so collapsing closes the card's graphs too
@@ -717,8 +719,10 @@ function opsPaint() {  // the texts in place: the cards are not drawn again for 
     }
   }
 }
-setInterval(() => { if (OPS.size || document.querySelector("#lSess > .card.closing")) opsPaint(); }, 1000);
-export {CHAINS, OPEN, OPS, PROPS, RECAPS, applyProps, archCard, askInApp, atPointer, cardHeights, cardMenu,
+function tickOps() { setInterval(() => { if (OPS.size || document.querySelector("#lSess > .card.closing")) opsPaint(); }, 1000); }
+// #756: what this script does once at the page's start, called by main.js once every module has run
+function startSessions() { tickSince(); wireResize(); tickOps(); }
+export {startSessions, CHAINS, OPEN, OPS, PROPS, RECAPS, applyProps, archCard, askInApp, atPointer, cardHeights, cardMenu,
   cardResize, collapseAll, goTo, inApp, keepOpen, liveCard, meWhy, nowText, opApi, opNode, openLabels, openOwn,
   openProps, openSession, openingMsg, opsCheck, opsPaint, placeLostText, queued, recapMark, resumeOrHand, saveOpen,
   setChains, setOpen, setRecaps, since, snoozeUntil, splitKey, splitPr, stateOf, toggleChain};

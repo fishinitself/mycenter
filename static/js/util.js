@@ -338,31 +338,33 @@ function swallowClick() {
   addEventListener("click", f, true);
   setTimeout(off, 800);  // a press that ends in no click (a drag) leaves nothing behind
 }
-addEventListener("mousedown", ev => {
-  if (CHIP_MENU && !CHIP_MENU.menu.contains(ev.target) && !CHIP_MENU.anchor.contains(ev.target)) {
-    closeChipMenu();
-    if (ev.button === 0) swallowClick();
-  }
-});
-addEventListener("keydown", ev => {
-  if (!CHIP_MENU) return;
-  if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); return closeChipMenu(true); }
-  const m = CHIP_MENU.menu, all = [...m.querySelectorAll("button")], i = all.indexOf(document.activeElement);
-  if (!m.contains(document.activeElement)) return;
-  if (ev.key === "Tab") return closeChipMenu(true);  // and on from what opened it
-  const to = {ArrowDown: (i + 1) % all.length, ArrowUp: (i - 1 + all.length) % all.length, Home: 0, End: all.length - 1}[ev.key];
-  if (to === undefined || !all.length) return;
-  ev.preventDefault(); all[to].focus();
-}, true);
-// RAD-11h: a scroll takes the menu along with its element, till that is out of sight; a scroll elsewhere leaves it alone
-addEventListener("scroll", ev => {
-  if (!CHIP_MENU || CHIP_MENU.menu.contains(ev.target)) return;
-  const a = CHIP_MENU.anchor, page = ev.target === document, at = a.classList.contains("at-pointer");
-  if (!page && !ev.target.contains(at ? a.under : a)) return;
-  if (at) return closeChipMenu();  // opened at the pointer: what was there is elsewhere now
-  const r = a.getBoundingClientRect(), b = page ? {top: 0, bottom: innerHeight} : ev.target.getBoundingClientRect();
-  if (r.bottom < b.top || r.top > b.bottom) closeChipMenu(); else placeChipMenu();
-}, {passive: true, capture: true});
+function wireChipMenu() {  // a chip's menu: closed by a press elsewhere, kept by the keys, taken along on scroll
+  addEventListener("mousedown", ev => {
+    if (CHIP_MENU && !CHIP_MENU.menu.contains(ev.target) && !CHIP_MENU.anchor.contains(ev.target)) {
+      closeChipMenu();
+      if (ev.button === 0) swallowClick();
+    }
+  });
+  addEventListener("keydown", ev => {
+    if (!CHIP_MENU) return;
+    if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); return closeChipMenu(true); }
+    const m = CHIP_MENU.menu, all = [...m.querySelectorAll("button")], i = all.indexOf(document.activeElement);
+    if (!m.contains(document.activeElement)) return;
+    if (ev.key === "Tab") return closeChipMenu(true);  // and on from what opened it
+    const to = {ArrowDown: (i + 1) % all.length, ArrowUp: (i - 1 + all.length) % all.length, Home: 0, End: all.length - 1}[ev.key];
+    if (to === undefined || !all.length) return;
+    ev.preventDefault(); all[to].focus();
+  }, true);
+  // RAD-11h: a scroll takes the menu along with its element, till that is out of sight; a scroll elsewhere leaves it alone
+  addEventListener("scroll", ev => {
+    if (!CHIP_MENU || CHIP_MENU.menu.contains(ev.target)) return;
+    const a = CHIP_MENU.anchor, page = ev.target === document, at = a.classList.contains("at-pointer");
+    if (!page && !ev.target.contains(at ? a.under : a)) return;
+    if (at) return closeChipMenu();  // opened at the pointer: what was there is elsewhere now
+    const r = a.getBoundingClientRect(), b = page ? {top: 0, bottom: innerHeight} : ev.target.getBoundingClientRect();
+    if (r.bottom < b.top || r.top > b.bottom) closeChipMenu(); else placeChipMenu();
+  }, {passive: true, capture: true});
+}
 // ---- a card's objects as chips: a task, a pull request, the branch, a build chain, a build ----
 // CARD-7: each task and PR comes with its role for the card, decided by the server (fit.roles): the session's own one
 // is marked; one in another session carries ↗; the others are mentions. "⋯" on hover opens what can be done with a
@@ -781,7 +783,9 @@ function every(fn, ms) {
   setInterval(tick, Math.min(ms, 5000));
   addEventListener("visibilitychange", () => { if (!document.hidden) tick(); });
 }
-export {$, BUILD_LOOK, CFG, CHIP_MENU, COLORS, TREE, actToast, ago, api, askText, boardVersion, branchChip,
+// #756: what this script does once at the page's start, called by main.js once every module has run
+function startUtil() { wireChipMenu(); }
+export {startUtil, $, BUILD_LOOK, CFG, CHIP_MENU, COLORS, TREE, actToast, ago, api, askText, boardVersion, branchChip,
   buildState, buildsState, carriedTree, chipMenu, closeChipMenu, colorOf, dotsBtn, el, every, gi, holdFocus, icon,
   keepMenu, keepTree, keyUrl, legendPick, md, menuRow, nodeOf, objTree, placeChipMenu, popMenu, prChip, prLabel,
   prName, prRef, recapFresh, renameBtn, saveTree, sesKey, sesName, sesParts, sesTitle, setCfg, setTree, sinceOf,
