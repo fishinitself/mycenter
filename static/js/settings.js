@@ -1,6 +1,7 @@
 import Radar from "./state/radar.js";
 import {AGENT_NAMES, I18N, LANG, applyStatic, setLang, t} from "./i18n.js";
-import {$, CFG, COLORS, api, el, gi, icon, setCfg, toast, xBtn} from "./util.js";
+import {CFG, setCfg} from "./cfg.js";
+import {$, COLORS, api, el, gi, icon, toast, xBtn} from "./util.js";
 import {archCard, openLabels, placeLostText} from "./sessions.js";
 import {PREVIEW, boardPreview, loadCal, loadFeeds, loadMail, loadPrs, pvHighlight, renderPrs, tailName} from "./inbox.js";
 import {ARCH, ARCH_READ, ARCH_TOTAL, NODES, applySections, archiveMore, refresh, resetPanels, setArch, updBanner,

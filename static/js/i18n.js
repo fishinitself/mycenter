@@ -1,4 +1,4 @@
-import {CFG} from "./util.js";
+import {CFG} from "./cfg.js";
 // ---- i18n: ru / en, choice remembered in this browser ----
 const I18N = {
   ru: {handOverNew: "Передать в новую сессию", handOverTitle: "Передать работу «{0}» новой сессии", 

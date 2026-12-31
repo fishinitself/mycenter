@@ -2,8 +2,10 @@ import Assignments from "./state/assignments.js";
 import Notifications from "./state/notifications.js";
 import Radar from "./state/radar.js";
 import {AGENT_NAMES, LANG, agentWords, t} from "./i18n.js";
-import {$, CFG, CHIP_MENU, TREE, ago, api, boardVersion, chipMenu, el, every, gi, icon, keepMenu, keepTree, prRef,
-  recapFresh, saveTree, sesName, sesTitle, setTree, sinceOf, toast, treeSig, tsSec, waitsForMe} from "./util.js";
+import {CFG} from "./cfg.js";
+import {$, CHIP_MENU, ago, api, boardVersion, chipMenu, el, every, gi, icon, keepMenu, prRef, recapFresh, sesName,
+  sesTitle, sinceOf, toast, tsSec, waitsForMe} from "./util.js";
+import {TREE, keepTree, saveTree, setTree, treeSig} from "./chips.js";
 import {CHAINS, OPEN, OPS, RECAPS, cardHeights, cardResize, goTo, keepOpen, liveCard, meWhy, nowText, opNode,
   opsCheck, opsPaint, saveOpen, setChains, setOpen, setRecaps} from "./sessions.js";
 import {mapApply, mapView} from "./map.js";

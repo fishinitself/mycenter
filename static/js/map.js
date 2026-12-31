@@ -1,7 +1,7 @@
 import Radar from "./state/radar.js";
 import {LANG, t} from "./i18n.js";
-import {BUILD_LOOK, CHIP_MENU, branchChip, buildState, buildsState, colorOf, dotsBtn, el, gi, icon, legendPick,
-  nodeOf, prChip, prName, sesKey, sesName, sesTitle, sinceOf, taskChip, titleOf, waitsForMe} from "./util.js";
+import {BUILD_LOOK, CHIP_MENU, buildState, buildsState, colorOf, dotsBtn, el, gi, icon, legendPick, nodeOf, prName, sesKey, sesName, sesTitle, sinceOf, waitsForMe} from "./util.js";
+import {branchChip, prChip, taskChip, titleOf} from "./chips.js";
 import {atPointer, cardMenu, goTo, since, stateOf} from "./sessions.js";
 import {feedAsk, feedsOn, liveOwner, objectOf, prFixes, prRed, sessionWaits} from "./inbox.js";
 import {FRONT, LAST, VIEW, askFirst, cutTo, refresh, waitAsk} from "./board.js";

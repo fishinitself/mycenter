@@ -94,8 +94,10 @@ The packages are layers: `settings` at the bottom; `services`, `rules` and `sess
 
 | Script | What it holds |
 |---|---|
+| `cfg.js` | the board's config as the page has it (`CFG`, `setCfg`) |
 | `i18n.js` | the texts (`I18N`, `t()`) |
-| `util.js` | icons, the build-chain graph, safe markdown, `api()`, small helpers |
+| `util.js` | the base: icons, menus, names, safe markdown, `api()`, small helpers; it imports no view (ARCH-19) |
+| `chips.js` | a card's objects as the views draw them: chips, the summary line, the tree, a build chain's pipeline |
 | `sessions.js` | session cards and properties, the one session menu |
 | `map.js` | the map: the sessions as a tree, the focus and its groups |
 | `inbox.js` | PRs, Jira comments, the calendar, mail, the "Radar" column |
@@ -106,7 +108,7 @@ The packages are layers: `settings` at the bottom; `services`, `rules` and `sess
 | `summary.js` | the Summary page (Day and Week) |
 | `main.js` | the start: each script's `start<Name>()`, in this order (ARCH-17) |
 
-A script's top level only declares and sets up its own data, and touches neither the page nor timers (#756); its start-up work is its `start<Name>()`, called by `main.js` once every module has run, and another script's variable changes only through its owner's setter (ARCH-17). check_page reads the scripts' scopes with `tests/jstok.js` and checks the imports, the exports and the start; the browser tests reach the page's names through `tests/page_seam.mjs`.
+A script's top level only declares and sets up its own data, and touches neither the page nor timers (#756); its start-up work is its `start<Name>()`, called by `main.js` once every module has run, and another script's variable changes only through its owner's setter (ARCH-17). check_page reads the scripts' scopes with `tests/jstok.js` and checks the imports, the exports and the start, and the layers: the base imports no view, and the one import cycle left among the views may only shrink (ARCH-19, G61); the browser tests reach the page's names through `tests/page_seam.mjs`.
 - **Data:** state comes from polling `/api/state` and the per-source snapshots; local re-renders use `refresh.local`.
 - **`SCHEMA`** (in `settings.js`) declares the Settings tabs and their fields; `fieldEl` draws them by type.
 - **`I18N`** holds the texts of the four languages.
