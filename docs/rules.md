@@ -2758,7 +2758,11 @@ ARCH-3. **The board is a package of modules, one per part of the page,** and a f
         re-exports nothing, modules call each other by the module's name (`views.pr_view()`), and `base` (the index, a
         live session) imports no other board module.
 ARCH-4. **Only `services/` calls a service** (SRC-2): HTTP, IMAP, the `gh` and `teamcity` command lines, a helper
-        model; no function only passes a call on to a connection. A service is a `Connection`, a mailbox a `Box`, an
+        model; no function only passes a call on to a connection. Each service kind is its own module under
+        `services/kinds/` (`jira.py`, `github.py`, `teams.py`, `codex.py`, ...) behind the shared contract
+        (`kinds/base.py`), and `services/connections.py` is their registry: the rest of the board reaches a kind
+        through it (`connections.github`, `connections.KINDS`, the helper models), and a kind's own types (its error,
+        the Codex server) from its module (#738). A service is a `Connection`, a mailbox a `Box`, an
         issue source an `IssueSource`: abstract bases, so a kind without a method of its base cannot be made.
 ARCH-5. **The board reaches sessions through `mycenter/agents`** (AG-1..AG-4): only an agent's provider and the
         sessions' own code call an agent's own mechanics, and every feature is offered for every agent or names its
@@ -2815,7 +2819,7 @@ ARCH-16. **Each document has one job.** `docs/rules.md` says what the board does
 
 Where sources differ today; each is a candidate for the next piece of work.
 
-G1–G40, G42 (the security rules, epic #207), G44 (the agent layer: the page by the server's answers, #329; every agent's closed sessions, #333), G45 (a source's text in the new-session dialog, SRC-12), G47 (the plugin in a real Codex, checked by hand on Codex 0.178–0.179 with the plugin updated from 0.6.12 to 0.6.24: its hooks fire from Codex's copy and stay trusted after the update, its MCP tools are offered and answer, a closed thread resumes from the board, #379), G49 (Your turn as one decision: the mark decides, #453, #455; a recap decides nothing, #457; the permission's tool, a recap's cutoff, a turn with no answer, a question's age, #459), G56, G57 (the notifications' and the Radar's state as page modules, #736, #737), G58 (the page as native ES modules, one entry, no globals, #735) and G52–G55 (Codex's Advanced while Codex is off, #491; another agent's threads on closed cards, #492; a removed place on its sessions' card, #493; a quiet first session and its object's turn, #494) are closed: the code does what the rules say. A new gap gets a row here, with the open issue that tracks it; a row whose issue is closed fails the check (`bin/check_gaps.py`, run in CI, #614):
+G1–G40, G42 (the security rules, epic #207), G44 (the agent layer: the page by the server's answers, #329; every agent's closed sessions, #333), G45 (a source's text in the new-session dialog, SRC-12), G47 (the plugin in a real Codex, checked by hand on Codex 0.178–0.179 with the plugin updated from 0.6.12 to 0.6.24: its hooks fire from Codex's copy and stay trusted after the update, its MCP tools are offered and answer, a closed thread resumes from the board, #379), G49 (Your turn as one decision: the mark decides, #453, #455; a recap decides nothing, #457; the permission's tool, a recap's cutoff, a turn with no answer, a question's age, #459), G56, G57 (the notifications' and the Radar's state as page modules, #736, #737), G58 (the page as native ES modules, one entry, no globals, #735), G59 (one module per service kind behind the registry, #738) and G52–G55 (Codex's Advanced while Codex is off, #491; another agent's threads on closed cards, #492; a removed place on its sessions' card, #493; a quiet first session and its object's turn, #494) are closed: the code does what the rules say. A new gap gets a row here, with the open issue that tracks it; a row whose issue is closed fails the check (`bin/check_gaps.py`, run in CI, #614):
 
 | # | Rule | Gap | Issue |
 |---|------|-----|-------|
@@ -2825,6 +2829,5 @@ G1–G40, G42 (the security rules, epic #207), G44 (the agent layer: the page by
 | G48 | AG-6, CX-9 | Codex sessions in Terminal and tmux are tested up to the driver's call (the command line it gets), not in a real terminal; iTerm2 was checked by hand (#379) | #622 |
 | G50 | SRC-13 | Gitea and Teams are not list sources yet: Gitea's issues and pull requests, Teams' message search (#468) | #468 |
 | G51 | SRC-13 | A list judges what waits for me only in Jira's and GitHub's items and in the pull requests the board reads (SRC-14): Slack's and Linear's items, GitLab's issues and the pull requests the board does not read have no judgment yet; only Jira, GitHub, Slack, Linear and GitLab offer ready-made choices (Bitbucket's projects and repositories not yet) | #623 |
-| G59 | ARCH-4 | `services/connections.py` holds every service kind in one module: the end state is shared contracts and a registry there, one module per service kind | #738 |
 | G60 | ARCH-16 | The plan is `docs/PLAN.md`, partly out of date: the end state is `docs/ROADMAP.md`, with work items only in Issues | #739 |
 | G61 | ARCH-9, ARCH-11 | The session's and the object's presentation models (`sesKey`, `sesName`, `stateOf`, `objectOf`, …) still sit in the views' scripts: the end state is state modules with no DOM and no words | #745 |

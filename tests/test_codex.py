@@ -7,6 +7,7 @@ from unittest import mock
 from home import TMP  # noqa: F401  first: the test home, before mycenter reads it
 from mycenter import agents
 from mycenter.services import connections
+from mycenter.services.kinds import codex as kcodex
 from mycenter.sessions import codexlog
 from mycenter.settings import config, i18n
 
@@ -313,7 +314,7 @@ class ReadOnly(Base):
 
     def test_a_text_it_does_not_take(self):
         """CX-8: Codex's refusal comes back in its words."""
-        with mock.patch.object(connections.codex, "queue", side_effect=connections.CodexError("no such thread")):
+        with mock.patch.object(connections.codex, "queue", side_effect=kcodex.CodexError("no such thread")):
             with self.assertRaises(i18n.UserError) as x:
                 agents.codex.send("t1", ["hi"])
         self.assertEqual(x.exception.code, "codex_queue")
@@ -322,7 +323,7 @@ class ReadOnly(Base):
             with self.assertRaises(agents.base.Unsure) as x:  # ASG-22: it may have taken it: not a refusal
                 agents.codex.send("t1", ["hi"])
         self.assertEqual(x.exception.code, "codex_unsure")
-        with mock.patch.object(connections.codex, "call", side_effect=connections.CodexError("no such thread")):
+        with mock.patch.object(connections.codex, "call", side_effect=kcodex.CodexError("no such thread")):
             with self.assertRaises(i18n.UserError) as x:
                 agents.codex.change("t1", name="New")
         self.assertEqual(x.exception.code, "codex_name")  # a name, not a text (#301: the demo's browser check showed it)
@@ -694,7 +695,7 @@ class Server(unittest.TestCase):
             f.write(f"#!/bin/sh\nexec {shlex.quote(sys.executable)} {shlex.quote(os.path.abspath(__file__))} child \"$@\"\n")
         os.chmod(fake, 0o755)
         os.environ["FAKE_CODEX_THREADS"] = json.dumps(self.threads)
-        self.srv = connections.CodexServer()
+        self.srv = kcodex.CodexServer()
         self.env = mock.patch.dict(os.environ, {"CODEX_HOME": self.home, "MYCENTER_CODEX_CLI": fake})
         self.env.start()
         self.addCleanup(self.env.stop)
@@ -736,13 +737,13 @@ class Server(unittest.TestCase):
         os.makedirs(os.path.dirname(sock))
         stop = daemon(sock, [{"id": "a", "updatedAt": NOW - 10, "status": {"type": "active", "activeFlags": ["waitingOnApproval"]}}])
         self.addCleanup(stop)
-        real, fails, clock = connections._CodexWs, [2], [1000.0]
+        real, fails, clock = kcodex._CodexWs, [2], [1000.0]
         def flaky(*a, **k):
             if fails[0]:
                 fails[0] -= 1
                 raise OSError("timed out")
             return real(*a, **k)
-        with mock.patch.object(connections, "_CodexWs", flaky), mock.patch.object(connections.time, "time", lambda: clock[0]):
+        with mock.patch.object(kcodex, "_CodexWs", flaky), mock.patch.object(time, "time", lambda: clock[0]):
             self.srv.threads(NOW - 3600)
             self.assertFalse(self.srv.live)  # the first try timed out: the board's own child
             clock[0] += 5
@@ -793,7 +794,7 @@ class Server(unittest.TestCase):
 
             def close(self):
                 closed.append(1)
-        with mock.patch.object(connections, "_CodexWs", Stall):
+        with mock.patch.object(kcodex, "_CodexWs", Stall):
             self.assertEqual([t["id"] for t in self.srv.threads(NOW - 3600)], ["a"])
             self.assertEqual((self.srv.live, len(tries), len(closed)), (False, 1, 1))
             self.assertIsNotNone(self.srv.bad, "backed off")
@@ -802,7 +803,7 @@ class Server(unittest.TestCase):
 
     def test_no_codex(self):
         with mock.patch.dict(os.environ, {"MYCENTER_CODEX_CLI": ""}), mock.patch("shutil.which", return_value=None):
-            with self.assertRaises(connections.CodexError):
+            with self.assertRaises(kcodex.CodexError):
                 self.srv.threads(0)
 
 

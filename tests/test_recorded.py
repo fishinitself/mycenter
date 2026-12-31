@@ -617,12 +617,12 @@ class BitbucketServer(unittest.TestCase):
 
     def replay(self):
         from unittest import mock
-        from mycenter.services import connections
+        from mycenter.services.kinds import base as kbase, bitbucket as kbitbucket
 
         def rest(conf, path, timeout=30):
             self.assertIn(path, self.by, "a request the board sends that has no recording: bin/record.py bitbucket")
             return self.by[path]
-        return mock.patch.object(connections, "_rest", rest), mock.patch.object(connections.Bitbucket, "conf", lambda _self: self.CONF)
+        return mock.patch.object(kbase, "rest", rest), mock.patch.object(kbitbucket.Bitbucket, "conf", lambda _self: self.CONF)
 
     def test_the_pull_requests_are_read_as_the_scenario_means(self):  # PR-1, PR-6, PR-7, CI-9
         from unittest import mock
@@ -714,13 +714,13 @@ class Gitea(unittest.TestCase):
 
     def replay(self):
         from unittest import mock
-        from mycenter.services import connections
+        from mycenter.services.kinds import gitea as kgitea
         from mycenter.settings import config as cfgmod
 
         def get(_self, conf, path, timeout=30):
             self.assertIn(path, self.by, "a request the board sends that has no recording: bin/record.py gitea")
             return self.by[path]
-        return mock.patch.object(connections.Gitea, "get", get), mock.patch.object(cfgmod, "sources", lambda kind, cfg=None: [self.CONF] if kind == "gitea" else [])
+        return mock.patch.object(kgitea.Gitea, "get", get), mock.patch.object(cfgmod, "sources", lambda kind, cfg=None: [self.CONF] if kind == "gitea" else [])
 
     def test_the_pull_requests_are_read_as_the_scenario_means(self):  # PR-1, PR-5, PR-6, PR-7
         from unittest import mock
@@ -764,7 +764,7 @@ class Gitea(unittest.TestCase):
             self.assertIsNotNone(k, r["request"])
             for p, t in shape(r["answer"]).items():
                 real.setdefault(k, {}).setdefault(p, set()).update(t)
-        g = connections.Gitea
+        g = connections.gitea
         paths = ["/api/v1/version", "/api/v1/user"] + [g.search(r) for r in ("author", "reviewer", "reviewed")]
         for p in sc["gitea"]["prs"]:
             o, r = p["repo"].split("/")
@@ -888,13 +888,13 @@ class JiraDataCenter(unittest.TestCase):
 
     def replay(self):
         from unittest import mock
-        from mycenter.services import connections
+        from mycenter.services.kinds import base as kbase
         from mycenter.settings import config as cfgmod
 
         def rest(conf, path, timeout=30):
             self.assertIn(path, self.by, "a request the board sends that has no recording: bin/record.py jira")
             return self.by[path]
-        return (mock.patch.object(connections, "_rest", rest),
+        return (mock.patch.object(kbase, "rest", rest),
                 mock.patch.object(cfgmod, "sources", lambda kind, cfg=None: [self.INST] if kind == "jira" else []))
 
     def board(self):
@@ -1128,13 +1128,13 @@ class JiraCloud(unittest.TestCase):
 
     def replay(self):
         from unittest import mock
-        from mycenter.services import connections
+        from mycenter.services.kinds import base as kbase
         from mycenter.settings import config as cfgmod
 
         def rest(conf, path, timeout=30):
             self.assertIn(path, self.by, "a request the board sends that has no recording: bin/record.py jira-cloud")
             return self.by[path]
-        return (mock.patch.object(connections, "_rest", rest),
+        return (mock.patch.object(kbase, "rest", rest),
                 mock.patch.object(cfgmod, "sources", lambda kind, cfg=None: [self.INST] if kind == "jira" else []))
 
     def test_the_cloud_path(self):
@@ -1214,14 +1214,14 @@ class GitHubObjects(unittest.TestCase):
 
     def replay(self):
         from unittest import mock
-        from mycenter.services import connections
+        from mycenter.services.kinds import github as kgithub
 
         def run(_self, args, timeout=60, conf=None):
             key = json.dumps(list(args))
             self.assertIn(key, self.by, "a call the board makes that has no recording: bin/record.py github-objects")
             a = self.by[key]
             return a if isinstance(a, str) else json.dumps(a)
-        return mock.patch.object(connections.GitHub, "run", run), mock.patch.object(connections.GitHub, "cli", lambda _self, conf=None: "gh")
+        return mock.patch.object(kgithub.GitHub, "run", run), mock.patch.object(kgithub.GitHub, "cli", lambda _self, conf=None: "gh")
 
     def test_my_pull_request_is_read_as_the_board_means(self):  # PR-1, PR-6, CI-9
         from mycenter.rules import turn

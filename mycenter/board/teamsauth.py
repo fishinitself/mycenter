@@ -5,6 +5,7 @@ the state it sent, swaps the code for tokens with the PKCE verifier, and keeps t
 import http.server, secrets, threading, time, urllib.parse
 
 from ..services import connections
+from ..services.kinds.teams import AADSTS
 
 WAIT = 300  # seconds the listener waits for the browser
 _flows: dict = {}  # the store name -> {"state": "waiting" | "done" | "failed", "error", "at"}
@@ -38,8 +39,8 @@ def start(conf):
                 return
             if "error" in q:
                 desc = (q.get("error_description") or q["error"])[0].split("\r")[0].split("\n")[0]
-                code = next((c for c in connections.AADSTS if f"AADSTS{c}:" in desc), None)
-                _set(name, "failed", connections.AADSTS.get(code or "") or desc[:200])
+                code = next((c for c in AADSTS if f"AADSTS{c}:" in desc), None)
+                _set(name, "failed", AADSTS.get(code or "") or desc[:200])
             else:
                 try:
                     t.redeem(conf, q.get("code", [""])[0], srv_box["redirect"], verifier)

@@ -17,6 +17,7 @@ import re, threading, time
 
 from ..settings import config as cfgmod
 from ..services import connections
+from ..services.kinds.linear import LinearError
 from ..rules import attention, turn
 from . import feed, questions
 
@@ -38,7 +39,6 @@ _lock = threading.Lock()
 _state = {"items": [], "ts": 0, "errors": []}
 
 
-LinearError = connections.LinearError
 
 
 def workspaces():

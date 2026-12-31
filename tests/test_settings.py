@@ -577,7 +577,7 @@ class Usage(unittest.TestCase):
         from unittest import mock
         from mycenter.services import connections
         done = mock.Mock(returncode=0, stdout=json.dumps({**self.answer(0.003), "result": "ok"}), stderr="")
-        with mock.patch.object(connections.subprocess, "run", return_value=done):
+        with mock.patch.object(subprocess, "run", return_value=done):
             self.assertEqual(connections.claude.ask("hi", "haiku", 10, purpose="lists"), ("ok", 0.003))
         rows = {r["purpose"]: r for r in self.u.summary()["rows"]}
         self.assertEqual(rows["lists"]["today"]["calls"], 1)

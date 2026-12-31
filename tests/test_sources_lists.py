@@ -671,9 +671,9 @@ class GithubProjects(unittest.TestCase):
         from unittest import mock
         from mycenter.sources import ghprojects as g
         fail = subprocess.CompletedProcess([], 1, stdout="", stderr="Your token has not been granted the required scopes ... ['read:project']")
-        from mycenter.services import connections
-        with mock.patch.object(connections.config, "source", lambda k: {"cli": "gh"}), \
-                mock.patch.object(connections.subprocess, "run", lambda *a, **k: fail):
+        from mycenter.settings import config
+        with mock.patch.object(config, "source", lambda k: {"cli": "gh"}), \
+                mock.patch.object(subprocess, "run", lambda *a, **k: fail):
             with self.assertRaises(RuntimeError) as cm:
                 g.items("acme/7")
         self.assertIn("gh auth refresh -s read:project", str(cm.exception))

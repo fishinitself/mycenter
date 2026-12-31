@@ -166,7 +166,7 @@ def teams_message(me, args):
     is told whom it matched. Then TEAMS-6's way: the system's dialog names the person and shows the text."""
     from mycenter.agents import textgate
     from mycenter.board import teamssend
-    from mycenter.services import connections
+    from mycenter.services.kinds.teams import TeamsError
     from mycenter.settings import i18n
     if not me:
         return TR_NO_SESSION
@@ -181,7 +181,7 @@ def teams_message(me, args):
                 "sent. Tell the user; turning it on and signing in again is theirs.")
     try:
         found = teamssend.people(ws[0]["inst"], who)["people"]
-    except (i18n.UserError, connections.TeamsError) as ex:
+    except (i18n.UserError, TeamsError) as ex:
         return f"Not sent: {ex}."
     exact = [p for p in found if who.lower() in (p["mail"].lower(), p["name"].lower())]
     hit = exact if len(exact) == 1 else found
@@ -192,7 +192,7 @@ def teams_message(me, args):
                 "address: " + "; ".join(f"{p['name']} <{p['mail']}>" + (f" ({p['title']})" if p["title"] else "") for p in hit[:10]))
     try:
         r = teamssend.write(ws[0]["inst"], hit[0]["id"], text)
-    except (i18n.UserError, connections.TeamsError) as ex:
+    except (i18n.UserError, TeamsError) as ex:
         return f"Not sent: {ex}."
     return f"Sent to {r.get('to')} in Teams after the user clicked Send." if r.get("sent") else TR_NOT_SENT
 

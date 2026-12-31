@@ -126,7 +126,7 @@ class BitbucketLists(unittest.TestCase):
                                  ("/rest/api/1.0/projects/PAY/repos/pay%20api/pull-requests?filterText=a+b", 5)])
 
     def test_on_the_recorded_bitbucket(self):  # DEMO-12: the real Bitbucket's answer (8.19), as the list reads it
-        from mycenter.services import connections
+        from mycenter.services.kinds import base as kbase, bitbucket as kbitbucket
         base = os.path.join(ROOT, "tests", "recorded", "bitbucket")
         by = {}
         for f in sorted(os.listdir(base)):
@@ -134,8 +134,8 @@ class BitbucketLists(unittest.TestCase):
                 r = json.load(fh)
             by[r["request"]] = r["answer"]
         conf = {"url": "http://localhost:7990", "user": "you", "password": "recorded"}
-        with mock.patch.object(connections, "_rest", lambda c, path, timeout=30: by[path]), \
-                mock.patch.object(connections.Bitbucket, "conf", lambda _self: conf):
+        with mock.patch.object(kbase, "rest", lambda c, path, timeout=30: by[path]), \
+                mock.patch.object(kbitbucket.Bitbucket, "conf", lambda _self: conf):
             got = lists.bitbucket({"title": "Mine", "match": {"bitbucket": "role=AUTHOR"}})
         real = by["/rest/api/1.0/dashboard/pull-requests?role=AUTHOR&state=OPEN&start=0&limit=100"]["values"]
         self.assertEqual(sorted(i["title"] for i in got), sorted(p["title"] for p in real))
@@ -150,8 +150,8 @@ class BitbucketLists(unittest.TestCase):
         self.assertTrue(any(i["comments"] for i in got), "Bitbucket's count of comments")
 
     def test_not_connected_is_the_lists_error(self):  # SRC-10: the source's own error
-        from mycenter.services import connections
-        with mock.patch.object(connections.Bitbucket, "conf", lambda _self: None), self.assertRaises(RuntimeError):
+        from mycenter.services.kinds import bitbucket as kbitbucket
+        with mock.patch.object(kbitbucket.Bitbucket, "conf", lambda _self: None), self.assertRaises(RuntimeError):
             lists.bitbucket({"title": "x", "match": {"bitbucket": "role=AUTHOR"}})
         self.assertEqual(lists.bitbucket({"title": "x", "match": {"jira": "a"}}), [])
 

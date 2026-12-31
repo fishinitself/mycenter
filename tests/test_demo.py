@@ -322,6 +322,7 @@ class CodexWorld(unittest.TestCase):
         import copy
         from mycenter import agents
         from mycenter.services import connections
+        from mycenter.services.kinds import codex as kcodex
         from mycenter.sessions import core
         from mycenter.settings import config
         root = tempfile.mkdtemp()
@@ -331,7 +332,7 @@ class CodexWorld(unittest.TestCase):
         w = demo.build(root, pids, now=time.time(), mock="http://127.0.0.1:1")
         with open(os.path.join(w["data"], "config.json")) as f:
             self.assertEqual(json.load(f)["codex"], {"on": True})
-        srv = connections.CodexServer()
+        srv = kcodex.CodexServer()
         c = copy.deepcopy(config.DEFAULTS)
         c["codex"] = {"on": True, "live_hours": 8}
         with mock.patch.dict(os.environ, {"CODEX_HOME": os.path.join(root, "codex"), "MYCENTER_CODEX_CLI": os.path.join(root, "bin", "codex")}), \

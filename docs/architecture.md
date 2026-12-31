@@ -45,7 +45,7 @@ Nothing leaves the machine except the board's own calls to the user's sources: J
 The modules sit in six packages, by what they are for, and the `board` package above them. The rules that keep them so are ARCH-1..ARCH-8 in `docs/rules.md`, "Architecture", each with the test that guards it; `CLAUDE.md` says how to work by them.
 
 - `settings/`: the config, the one way Claude changes it (`confgate.py`), the server's texts (`i18n.py`), the rules of where a source's text goes and the Claude account they are checked against (`textrules.py`, SRC-12, TEAMS-7).
-- `services/`: one connection per service kind (`connections.py`); the only code that calls a service.
+- `services/`: one connection per service kind (`kinds/<kind>.py`, behind `kinds/base.py`'s contract), their registry (`connections.py`); the only code that calls a service.
 - `sources/`: what comes in (issues, PRs, mail, the calendar, Slack, Linear, lists, the task picker), each a feed.
 - `rules/`: decisions made once for every source: whose turn it is (`turn.py`), where attention goes, patterns.
 - `sessions/`: Claude Code sessions: the transcript index, terminals, launching and acting, worktrees, handoffs.
@@ -57,7 +57,8 @@ The packages are layers: `settings` at the bottom; `services`, `rules` and `sess
 |---|---|
 | `board/` | What the page shows and does, without HTTP, one module per part: `base` (the sessions' index `INDEX`, a live session, colors, notes), `views` (state, PRs, mail, lists, tasks, archive, calendar), `asks` (Ask Claude into the session picked, new sessions for issues, PRs and tasks), `sessionops` (resume, close, props, handoff, snooze, links, hiding), `repos` (clones, worktrees, directories), `power` (the power switch), `watch` (the background threads), `configure` (the settings page, its checks, Claude's config tools, the first setup), `radar` (what the Radar's strip holds, once for the page and the sessions' tool, and its journal), `mcptools` (the sessions' tools). `server.py` turns requests into these calls. |
 | `settings/config.py` | The config (`<data>/config.json`, re-read when the file changes), `DEFAULTS`, the sources (`sources(kind)`), credentials (`secret()`: `$VAR`, `keychain:NAME`). |
-| `services/connections.py` | The services: a `Connection` per kind (configs, the settings' check, the calls); the only module that calls a service. |
+| `services/connections.py` | The services' registry: one `Connection` of each kind (`connections.github`, `KINDS`, `get`) and the helper models. |
+| `services/kinds/` | One module per service kind (configs, the settings' check, the calls), behind `base.py`'s `Connection`; with the registry, the only code that calls a service. |
 | `services/issuekeys.py` | Issue keys and their Jira: the project keys each Jira lists (asked once a day), the keys to look for in text (`key_re`), the instance and the link of a key (`jira_for`, `issue_url`), the page's key routes. |
 | `sources/objects.py` | Issues of Jira, GitHub and Linear in one form (`id`, key, title, status, category, assignee, last word...), for the task picker, the lists and the choices (rules.md SRC-2); and the open pull requests as Bitbucket's and GitHub's searches give them, for `prs.py`. |
 | `rules/turn.py` | Whose turn it is, for every source, from the facts the sources gather (rules.md SRC-5): `waits` for any conversation (CONV-1..CONV-8: acks, asks, bots, mentions), `my_pr` and `review` for pull requests (PR-1..PR-7). |
@@ -142,7 +143,7 @@ The promises are the SEC-* rules in [rules.md](rules.md#security-and-privacy); t
   - A literal password in the config is allowed for the user, but never shown to Claude and never accepted from Claude.
   - The data directory and every file in it are readable by the user only (0700/0600, SEC-7): the board writes its
     files through `config.private_open`, and the server narrows what an older version left wider when it starts.
-- **The board's own model calls** (`connections.ClaudeCLI`, SEC-2, SEC-5): `claude -p` with no built-in tools
+- **The board's own model calls** (`kinds/claude.py` `ClaudeCLI`, SEC-2, SEC-5): `claude -p` with no built-in tools
   (`--tools ""`), none of the user's MCP servers (`--strict-mcp-config`), nothing kept; the prompt goes on stdin, so it
   is not in the process list nor in an error that names the command.
 - **Claude never sees the raw config, and neither does the page.** `GET /api/settings` (no token) returns
@@ -156,7 +157,7 @@ The promises are the SEC-* rules in [rules.md](rules.md#security-and-privacy); t
 Two layers, kept apart (`docs/rules.md`, Sources):
 - **Connections** are the way to one account of one service: Jira (Cloud or Server/Data Center), Bitbucket, GitHub,
   TeamCity, GitLab, Gitea, Jenkins, Exchange, Gmail, iCal, Slack, Linear. They are the "Sources" in Settings (`config.SOURCE_KINDS`).
-  `mycenter/services/connections.py` holds them: a `Connection` per kind with `configs()` (the switched-on accounts),
+  Each kind is a module of `mycenter/services/kinds/`, and `mycenter/services/connections.py` is their registry: a `Connection` per kind with `configs()` (the switched-on accounts),
   `test()` (the settings' check; a failure is an answer, never an exception) and the calls of that service
   (`github.graphql`, `jira.search`, `bitbucket.paged`, `teamcity.api`, `exchange.call`...). The differences between
   variants of a service stay inside its connection (Jira Cloud and Server: the API, a person's id, a mention).
@@ -164,7 +165,7 @@ Two layers, kept apart (`docs/rules.md`, Sources):
   `linear`. Jira comments and GitHub issues come through lists. One feed can read several connections (PRs: Bitbucket
   and GitHub), and one connection can feed several feeds (Exchange: mail and the calendar).
 
-Only `connections.py` calls a service (HTTP, the `gh` and `teamcity` CLIs, IMAP, curl for EWS); `tests/test_sources.py`
+Only the connections (`services/kinds/`, and the registry) call a service (HTTP, the `gh` and `teamcity` CLIs, IMAP, curl for EWS); `tests/test_sources.py`
 fails when another module does. The others call `connections.<kind>.<call>` themselves, with no helper of their own
 that only passes the call on; the same test fails on such a helper.
 
@@ -183,8 +184,8 @@ FEED = feed.register(feed.Feed("calendar", poll=lambda: poll(), enabled=lambda: 
 
 ## Adding a connection
 
-1. A `Connection` subclass in `connections.py` with its `kind`, `check(conf)` and the calls the feeds need; add it to
-   `KINDS`.
+1. A module `services/kinds/<kind>.py` with a `Connection` subclass (from `kinds/base.py`): its `kind`, `check(conf)` and
+   the calls the feeds need; make one in `connections.py` and add it to `KINDS`.
 2. The kind in `config.SOURCE_KINDS`, and a catalog entry and fields in `SCHEMA` (`settings.js`) for the settings.
 3. `tests/test_sources.py` checks that it is registered and that the settings' check goes through it.
 

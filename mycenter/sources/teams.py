@@ -19,6 +19,7 @@ import calendar, html, os, re, threading, time, urllib.error, urllib.parse
 
 from ..settings import config as cfgmod
 from ..services import connections, issuekeys
+from ..services.kinds.teams import TeamsError
 from ..rules import turn
 from . import feed, questions
 
@@ -210,7 +211,7 @@ def channel_items(conf, ii, me, ask, since):
         for _ in range(PAGES):
             try:
                 r = t.get(conf, path)
-            except (connections.TeamsError, urllib.error.HTTPError):
+            except (TeamsError, urllib.error.HTTPError):
                 break  # a channel that cannot be read (a private one, gone): skip it, not the feed; off (TEAMS-7) stops all
             roots = r.get("value") or []
             for root in roots:

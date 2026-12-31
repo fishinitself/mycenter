@@ -7,6 +7,7 @@ from unittest import mock
 from home import TMP  # noqa: F401  first: the test home, before mycenter reads it
 from mycenter import agents
 from mycenter.services import connections
+from mycenter.services.kinds import codex as kcodex
 from mycenter.sessions import codexlog
 from mycenter.settings import config
 
@@ -23,7 +24,7 @@ class RealCodex(unittest.TestCase):
         env["CODEX_HOME"] = self.home
         self.env = mock.patch.dict(os.environ, env, clear=True)
         self.env.start()
-        self.server = connections.CodexServer()
+        self.server = kcodex.CodexServer()
         self.assertTrue(self.server.home().startswith(TMP))
         self.assertIsNone(self.server._sock())  # no daemon in a home made here: the board's own child answers
 
