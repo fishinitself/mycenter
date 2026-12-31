@@ -696,7 +696,7 @@ if (unknown.length) { console.error("Settings fields with no entry in mycenter/s
   if (rd.b.length !== 2 || rd.b[0].getDate() !== 31 || rd.cut.getHours() !== 10) fail("sumPrevBounds (SUM-6): today against yesterday by this hour");
   // SUM-5 (#571): the week's range in the language's own order
   const rg = [en.sumRange(new Date(2026, 11, 21), new Date(2026, 11, 27)), en.sumRange(new Date(2026, 10, 30), new Date(2026, 11, 6)),
-    ru.sumRange(new Date(2026, 11, 21), new Date(2026, 11, 27))].map(x => x.replace(/\s+/g, " "));
+    ru.sumRange(new Date(2026, 11, 21), new Date(2026, 11, 27))].map(x => x.replace(/\s+/g, " ").replace(/[\u2012-\u2015]/g, "–"));  // #775: the dash is ICU's (macOS's says —)
   if (rg[0] !== "December 21 – 27" || rg[1] !== "November 30 – December 6" || rg[2] !== "21–27 декабря") fail("sumRange (SUM-5): " + rg.join(" | "));
   const dy = en.sumBounds("day", new Date(2026, 9, 25, 15));
   if (dy.length !== 2 || (dy[1] - dy[0]) / 3600e3 !== 25) fail("sumBounds day (SUM-5): a day with the clock back is 25 h");
