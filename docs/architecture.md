@@ -100,11 +100,12 @@ The packages are layers: `settings` at the bottom; `services`, `rules` and `sess
 | `inbox.js` | PRs, Jira comments, the calendar, mail, the "Radar" column |
 | `board.js` | rendering, `refresh()`, the aurora sky, search, sections |
 | `settings.js` | the Settings window (`SCHEMA`, `fieldEl`) |
-| `dialogs.js` | dialogs, the task picker, full screen, power, themes, and the start of everything |
+| `dialogs.js` | dialogs, the task picker, full screen, power, themes, the first loads and polling |
 | `search.js` | the search window over live and archived sessions |
 | `summary.js` | the Summary page (Day and Week) |
+| `main.js` | the start: each script's `start<Name>()`, in this order (ARCH-17) |
 
-A script may use a function of a later one only inside functions, never at load time. `tests/browser_smoke.mjs` catches a slip.
+A script's top level only declares and sets up its own data; its start-up work is its `start<Name>()`, called by `main.js` once every script is read, and another script's variable changes only through its owner's setter (ARCH-17, checked by check_page with `tests/jstok.js`).
 - **Data:** state comes from polling `/api/state` and the per-source snapshots; local re-renders use `refresh.local`.
 - **`SCHEMA`** (in `settings.js`) declares the Settings tabs and their fields; `fieldEl` draws them by type.
 - **`I18N`** holds the texts of the four languages.

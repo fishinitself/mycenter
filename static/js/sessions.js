@@ -253,6 +253,7 @@ setInterval(() => document.querySelectorAll("[data-since]").forEach(sp => {
 
 // expanded cards survive refreshes and reloads; only the user folds them (CARD-19): a session that moves on does not
 let OPEN = new Set();
+function setOpen(x) { OPEN = x; }
 try { OPEN = new Set(JSON.parse(localStorage.getItem("mc.open") || "[]")); localStorage.removeItem("mc.openedAt"); } catch (_) {}
 function saveOpen() {
   try { localStorage.setItem("mc.open", JSON.stringify([...OPEN])); } catch (_) {}
@@ -295,6 +296,7 @@ function toggle(id) {
   if (String(id).startsWith("a:")) renderArchive(); else { refresh.local = true; refresh().finally(() => refresh.local = false); }
 }
 let CHAINS = new Set();
+function setChains(x) { CHAINS = x; }
 try { CHAINS = new Set(JSON.parse(localStorage.getItem("mc.chains") || "[]")); } catch (_) {}
 function toggleChain(k) {
   cardResize(k.split("|")[0]);
@@ -407,6 +409,7 @@ function bgBlock(bg) {
 // It is there only when the session has one; written after a turn, it is marked with its age while the session has
 // gone on since (it works, or it wrote again)
 let RECAPS = new Map();
+function setRecaps(x) { RECAPS = x; }
 const RECAP_MARK = {rcTask: "aim", rcDone: "check", rcNext: "ask"};  // the task, done, next: a flat mark each, the word in its tip
 function recapMark(k) { return el("span", {class: "rcp-m " + k, title: t(k).replace(/:$/, "")}, icon(RECAP_MARK[k])); }
 function recapBlock(s, rc, taskOnly) {

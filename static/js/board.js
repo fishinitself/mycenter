@@ -22,9 +22,6 @@ function ibwClamp(px) {  // between a usable minimum and half of the columns' wi
   const cols = document.querySelector("main.cols");
   return Math.round(Math.max(IBW_MIN, Math.min(px, (cols ? cols.clientWidth : innerWidth) / 2)));
 }
-(function ibwLoad() {  // an older board's one width of the right column: the default width of a stack beside the sessions
-  try { const w = +localStorage.getItem("mc.ibw"); if (w) document.documentElement.style.setProperty("--ibw", ibwClamp(w) + "px"); } catch (_) {}
-})();
 // PANE-14: toolbar order follows the initial columns, independent of later layout changes.
 const panels = new Map([...document.querySelectorAll("main [data-panel]")].map(node => [node.dataset.panel, node]));
 const panelHome = id => panels.get(id).dataset.home || "right";
@@ -316,22 +313,6 @@ function paneDrag(ev, p) {
   const up = () => end(true), esc = e => { if (e.key === "Escape") { e.stopPropagation(); end(false); } };
   addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("keydown", esc, true);
 }
-restorePanels();
-$("panelTools").setAttribute("aria-label", t("panesHead"));
-for (const p of PANES) {
-  const node = paneNode(p), title = node.querySelector(".ibhead h2");
-  node.id ||= "pane-" + p;
-  title.id ||= "title-" + p;
-  node.setAttribute("aria-labelledby", title.id);
-  title.classList.add("pane-grip");
-  title.dataset.i18nTitle = "paneMoveTip";
-  title.title = t("paneMoveTip");
-  title.addEventListener("pointerdown", ev => paneDrag(ev, p));
-  $("panelTools").append(el("button", {id: "panel-" + p, "aria-controls": node.id, onclick: () => togglePanel(p)},
-    icon(node.dataset.icon), el("span", {class: "sidebadge", id: "badge-" + p})));
-  setPanelCount(p, 0);
-}
-applyLayout();
 addEventListener("boardlanguagechange", () => {
   $("panelTools").setAttribute("aria-label", t("panesHead"));
   for (const p of PANES) setPanelCount(p, +$("badge-" + p).dataset.count);
@@ -633,6 +614,7 @@ function sigOf(s) { const {status_since, ...rest} = s; return JSON.stringify([VI
   setTimeout(function nextSat() { if (on()) satellite(); setTimeout(nextSat, rnd(150, 360) * 1000); }, rnd(30, 120) * 1000);
 })();
 let LAST = null, FRONT = {};
+function setFront(f) { FRONT = f; }  // G58: the terminal in front, set by its owner
 // CFG-14: what a change of the sources gave the user, from the board's own data: the Radar still checking, a source's
 // error, or what the Radar holds now by action ("Radar: Review 3 · My PRs 1"); nothing for a change of anything else
 const CC_SOURCES = /^(jira|bitbucket|github|gmail|exchange|ical|slack|teams|linear|teamcity|gitlab|gitea|jenkins|prs|mail|calendar|lists|questions|issues)\b/;
@@ -692,11 +674,10 @@ async function verCheck() {
   if (!PAGE_VER) { PAGE_VER = v; return; }
   if (v !== PAGE_VER && !pageBusy()) pageReload();
 }
-verCheck(); every(verCheck, 15000);
 function cfgBanner(ch) {  // Claude changed the config lately: what and why, what it gave (CFG-14), undo
   const b = $("cfgBanner");
   let seen = ""; try { seen = localStorage.getItem("mc.cfgSeen") || ""; } catch (_) {}
-  CFGCH = ch;
+  setCfgNews(ch);
   if (!ch || ch.id === seen) { b.hidden = true; return; }
   const n = (ch.changes || []).length, list = (ch.changes || []).map(c => c.path + ": " + JSON.stringify(c.old) + " → " + JSON.stringify(c.new)).join("\n");
   const ok = () => { try { localStorage.setItem("mc.cfgSeen", ch.id); } catch (_) {} b.hidden = true; };
@@ -846,7 +827,7 @@ async function refresh() {
   try {
     const d = LAST && refresh.local ? LAST : await stateGet();
     LAST = d; FRONT = d.front || {};
-    RECAPS = new Map((d.recaps || []).map(x => [x.sid, x]));  // REC-5: the cards show them
+    setRecaps(new Map((d.recaps || []).map(x => [x.sid, x])));  // REC-5: the cards show them
     if (!refresh.local && assignmentsFrom(d.assignments)) { const tb = $("lTurn"); if (tb) tb.dataset.sig = ""; }  // ASG-6: before the rows are drawn
     if (!refresh.local) {
       followSources(d.radar && d.radar.sources);
@@ -856,9 +837,9 @@ async function refresh() {
       modelBanner(d.model_wait);
       updBanner(d.update);
       const cp = d.cfg_problems || [];  // the config file's problems (a hand edit too): shown with the sources' errors
-      if (JSON.stringify(cp) !== JSON.stringify(CFGPROB)) { CFGPROB = cp; setTimeout(renderInbox); }
+      if (JSON.stringify(cp) !== JSON.stringify(CFGPROB)) { setCfgProb(cp); setTimeout(renderInbox); }
       if (CFGVER && d.cfg_version && d.cfg_version !== CFGVER && !$("dSettings").open) setTimeout(() => applyConfig().catch(() => {}));
-      if (d.cfg_version && !$("dSettings").open) CFGVER = d.cfg_version;
+      if (d.cfg_version && !$("dSettings").open) setCfgVer(d.cfg_version);
     }
     loadSuggest();  // CFG-27: at most once a minute
     if (Radar.fromState(d.dismissed)) setTimeout(renderInbox);  // M-9, G57: the Radar module holds what is seen
@@ -873,14 +854,14 @@ async function refresh() {
     // a session resumed or closed moves between the live cards and the archive at once, not on the next archive poll
     const liveKey = [...liveIds].sort().join(",");
     if (refresh.liveKey !== undefined && refresh.liveKey !== liveKey) { loadArchive(); dispatchEvent(new Event("sessionschanged")); }
-    refresh.liveKey = liveKey; LIVE_IDS = liveIds;
+    refresh.liveKey = liveKey; setLiveIds(liveIds);
     opsCheck(liveIds);  // a session being opened or closed: there now, or gone
     const kept = keepOpen(OPEN, liveIds);  // a closed session's card is gone, and so is its open state
-    if (kept.size !== OPEN.size) { OPEN = kept; saveOpen(); }
+    if (kept.size !== OPEN.size) { setOpen(kept); saveOpen(); }
     const keptTree = keepTree(TREE, liveIds);  // and what of its tree was open, and its chain graphs
-    if (Object.keys(keptTree).length !== Object.keys(TREE).length) { TREE = keptTree; saveTree(); }
+    if (Object.keys(keptTree).length !== Object.keys(TREE).length) { setTree(keptTree); saveTree(); }
     const keptChains = new Set([...CHAINS].filter(k => k.startsWith("a:") || liveIds.has(k.split("|")[0])));
-    if (keptChains.size !== CHAINS.size) { CHAINS = keptChains; try { localStorage.setItem("mc.chains", JSON.stringify([...CHAINS])); } catch (_) {} }
+    if (keptChains.size !== CHAINS.size) { setChains(keptChains); try { localStorage.setItem("mc.chains", JSON.stringify([...CHAINS])); } catch (_) {} }
     const all = cardOrder([...lanes.me, ...lanes.busy, ...lanes.wait, ...lanes.others, ...lanes.done, ...lanes.snoozed], (d.front && d.front.order) || []);
     const matches = qFirst(all, sessHit);
     SEARCH.sess = matches.length;
@@ -1041,7 +1022,8 @@ async function runSearch() {
   renderInbox(); await searchTasks(); searchInfo();
 }
 let ARCH_READ = false;  // its cards are read (not only counted)
-let ARCH = [], ARCH_TOTAL = 0, ARCH_N = 100;  // the archive's cards, how many past sessions there are, how many are shown
+let ARCH = [], ARCH_TOTAL = 0, ARCH_N = 100;
+function setArch(a) { ARCH = a; }  // the archive's cards, how many past sessions there are, how many are shown
 async function loadArchive(more) {
   if (!more) ARCH_N = Math.max(100, ARCH_N);
   // PANE-10: a folded archive asks only how many there are; an answer that comes after a later call is dropped
@@ -1074,3 +1056,27 @@ document.querySelectorAll("h2.sec").forEach(h => h.addEventListener("click", ev 
   applySections();
   if (h.dataset.sec === "arch") loadArchive();
 }));
+
+// G58 (#735): what this script does once at the page's start, called by main.js after every script is read
+function startBoard() {
+  (function ibwLoad() {  // an older board's one width of the right column: the default width of a stack beside the sessions
+    try { const w = +localStorage.getItem("mc.ibw"); if (w) document.documentElement.style.setProperty("--ibw", ibwClamp(w) + "px"); } catch (_) {}
+  })();
+  restorePanels();
+  $("panelTools").setAttribute("aria-label", t("panesHead"));
+  for (const p of PANES) {
+    const node = paneNode(p), title = node.querySelector(".ibhead h2");
+    node.id ||= "pane-" + p;
+    title.id ||= "title-" + p;
+    node.setAttribute("aria-labelledby", title.id);
+    title.classList.add("pane-grip");
+    title.dataset.i18nTitle = "paneMoveTip";
+    title.title = t("paneMoveTip");
+    title.addEventListener("pointerdown", ev => paneDrag(ev, p));
+    $("panelTools").append(el("button", {id: "panel-" + p, "aria-controls": node.id, onclick: () => togglePanel(p)},
+      icon(node.dataset.icon), el("span", {class: "sidebadge", id: "badge-" + p})));
+    setPanelCount(p, 0);
+  }
+  applyLayout();
+  verCheck(); every(verCheck, 15000);
+}
