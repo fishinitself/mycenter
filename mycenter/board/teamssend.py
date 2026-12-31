@@ -43,6 +43,11 @@ def ask(title, text):
     return r.returncode == 0  # zenity: 0 is the OK button (Send), 1 Cancel, 5 the timeout
 
 
+def _confirmed(text):
+    """The text as it is sent (#758): blank lines before it and spaces after it go; the first line's indent stays."""
+    return re.sub(r"^(?:[ \t]*\r?\n)+", "", (text or "").rstrip())
+
+
 def _target(to):
     q = lambda s: urllib.parse.quote(str(s), safe="")
     if to.get("chat"):
@@ -54,7 +59,7 @@ def _target(to):
 
 def send(item_id, text):
     """Send `text` to the chat or thread of the Teams item `item_id` (one on the Radar now) once I confirm it."""
-    text = (text or "").strip()
+    text = _confirmed(text)
     if not text:
         raise i18n.UserError("ts_empty")
     if len(text) > MAX:
@@ -106,7 +111,7 @@ def write(inst, uid, text):
     """A message to a person, in our one-to-one chat (Teams gives the one there is, or starts it), sent once I click Send
     in the system's dialog that names the person as the directory knows them, with the exact text (TEAMS-6, TEAMS-13).
     The chat is created only after that click."""
-    text = (text or "").strip()
+    text = _confirmed(text)
     if not text:
         raise i18n.UserError("ts_empty")
     if len(text) > MAX:

@@ -1,5 +1,5 @@
 """The Teams connection (ARCH-4, SRC-1): the one way to that service."""
-import base64, html, json, os, re, time, urllib.error, urllib.parse, urllib.request
+import base64, html, json, os, re, threading, time, urllib.error, urllib.parse, urllib.request
 from mycenter.settings import config, i18n
 from .base import Connection
 
@@ -52,6 +52,9 @@ class Teams(Connection):
     def __init__(self):
         self._access: dict = {}  # store name -> (access token, expires at)
         self._signins: dict = {}  # store name -> how many sign-ins and sign-outs so far (TEAMS-3a)
+        # TEAMS-3a (#758): a sign-in's change, and keeping a token, happen whole under this lock: what a call read (the
+        # sign-in, its refresh token) is checked again under it before anything is kept; the network stays outside
+        self._lock = threading.RLock()
 
     @staticmethod
     def login():
@@ -129,37 +132,54 @@ class Teams(Connection):
 
     def _new_signin(self, conf):
         """TEAMS-3a (#752): a sign-in or a sign-out ends the one before: none of its tokens is used again, the send token
-        included, and a refresh still on its way for it keeps nothing."""
+        included, and a refresh still on its way for it keeps nothing. Called under the lock."""
         self._signins[self.store(conf)] = self.signin(conf) + 1
         self._access.pop(self.store(conf), None)
         self._access.pop(self.store(conf) + ":send", None)
 
-    def _keep(self, conf, tok, signin=None, key=None):
-        """Keeps a token answer: the access token in memory, a new refresh token in the keychain; False, and nothing
-        kept, when the answer is for a sign-in that has ended since it was asked (`signin`)."""
+    def _snapshot(self, conf):
+        """(the sign-in, its refresh token), read together."""
+        with self._lock:
+            return self.signin(conf), config.keychain(self.store(conf))
+
+    def _keep(self, conf, tok, signin, key=None):
+        """Keeps a refresh's answer for the sign-in it was asked for: a rotated refresh token in the keychain first, then
+        the access token in memory. False, and nothing kept, when that sign-in has ended meanwhile (TEAMS-3a)."""
         if not tok.get("access_token"):
             raise TeamsError("the sign-in gave no access token")
-        if signin is not None and signin != self.signin(conf):
-            return False
-        self._access[key or self.store(conf)] = (tok["access_token"], time.time() + int(tok.get("expires_in") or 3600) - 120)
-        if tok.get("refresh_token") and not config.keychain_set(self.store(conf), tok["refresh_token"]):
-            raise TeamsError("the keychain did not take the sign-in (TEAMS-3: it is kept nowhere else)")
-        return True
+        with self._lock:
+            if signin != self.signin(conf):
+                return False
+            if tok.get("refresh_token") and not config.keychain_set(self.store(conf), tok["refresh_token"]):
+                raise TeamsError("the keychain did not take the sign-in (TEAMS-3: it is kept nowhere else)")
+            self._access[key or self.store(conf)] = (tok["access_token"], time.time() + int(tok.get("expires_in") or 3600) - 120)
+            return True
 
     def redeem(self, conf, code, redirect, verifier):
-        """The sign-in's code for tokens: kept (TEAMS-3). The account may have changed since the sign-in began."""
+        """The sign-in's code for tokens: kept (TEAMS-3). The account may have changed since the sign-in began.
+        TEAMS-3a (#758): the new sign-in starts only once its refresh token is in the keychain; till then, and if that
+        fails, the one before stays whole (no half of each)."""
         self.gate()
         tok = self._token(conf, {"grant_type": "authorization_code", "code": code, "redirect_uri": redirect,
                                  "code_verifier": verifier, "scope": " ".join(self.scopes(conf))})
-        self._new_signin(conf)
-        self._keep(conf, tok)
+        if not tok.get("access_token") or not tok.get("refresh_token"):
+            raise TeamsError("the sign-in gave no " + ("access" if not tok.get("access_token") else "refresh") + " token: sign in again")
+        with self._lock:
+            if not config.keychain_set(self.store(conf), tok["refresh_token"]):
+                raise TeamsError("the keychain did not take the sign-in (TEAMS-3: it is kept nowhere else)")
+            self._new_signin(conf)
+            self._access[self.store(conf)] = (tok["access_token"], time.time() + int(tok.get("expires_in") or 3600) - 120)
 
     def signed_in(self, conf):
         return bool(config.keychain(self.store(conf)))
 
-    def sign_out(self, conf):
-        self._new_signin(conf)
-        config.keychain_set(self.store(conf), "")
+    def sign_out(self, conf, signin=None):
+        """Ends the sign-in; with `signin`, only if that is still the one (a refresh refused for good)."""
+        with self._lock:
+            if signin is not None and signin != self.signin(conf):
+                return
+            self._new_signin(conf)
+            config.keychain_set(self.store(conf), "")
 
     def access(self, conf):
         """A valid access token: the one in memory, or a new one from the kept refresh token; every Graph call asks here,
@@ -168,18 +188,18 @@ class Teams(Connection):
         kept = self._access.get(self.store(conf))
         if kept and time.time() < kept[1]:
             return kept[0]
-        signin, refresh = self.signin(conf), config.keychain(self.store(conf))
+        signin, refresh = self._snapshot(conf)
         if not refresh:
             raise TeamsError("not signed in: Settings → Sources → Teams → Sign in")
         try:
             tok = self._token(conf, {"grant_type": "refresh_token", "refresh_token": refresh, "scope": " ".join(self.SCOPES)})
         except TeamsError as e:
-            if e.code in ("70008", "700082", "50173", "invalid_grant") and signin == self.signin(conf):
-                self.sign_out(conf)  # it can't come back: the user signs in again
+            if e.code in ("70008", "700082", "50173", "invalid_grant"):
+                self.sign_out(conf, signin)  # it can't come back: the user signs in again
             raise
         if not self._keep(conf, tok, signin):
             return self.access(conf)  # TEAMS-3a: the sign-in changed meanwhile: the new one's token
-        return self._access[self.store(conf)][0]
+        return tok["access_token"]
 
     def access_send(self, conf):
         """A token to send with (TEAMS-6, #503): its own, from the same refresh token with the send permissions, so
@@ -191,7 +211,7 @@ class Teams(Connection):
         kept = self._access.get(key)
         if kept and time.time() < kept[1]:
             return kept[0]
-        signin, refresh = self.signin(conf), config.keychain(self.store(conf))
+        signin, refresh = self._snapshot(conf)
         if not refresh:
             raise TeamsError("not signed in: Settings → Sources → Teams → Sign in")
         try:
