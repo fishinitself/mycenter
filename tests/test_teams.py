@@ -134,6 +134,50 @@ class Flow(unittest.TestCase):
         self.assertIn("replies are off", str(e.exception))
         self.assertEqual(len(self.posts), 2)
 
+    def test_another_sign_in_ends_the_one_before(self):
+        """TEAMS-3a (#752): after signing in as another account no token of the one before is used, the send token too."""
+        conf = {**CONF, "send": True}
+        self.kept[self.t.store(conf)] = "rt-a"
+        self.t._access[self.t.store(conf)] = ("at-read-a", time.time() + 600)
+        self.t._access[self.t.store(conf) + ":send"] = ("at-send-a", time.time() + 600)
+        with self.token_endpoint({**TOKEN, "access_token": "at-read-b", "refresh_token": "rt-b"},
+                                 {**TOKEN, "access_token": "at-send-b", "refresh_token": "rt-b2"}):
+            self.t.redeem(conf, "code-b", "http://localhost:1", "v")
+            self.assertEqual(self.t.access(conf), "at-read-b")
+            self.assertEqual(self.t.access_send(conf), "at-send-b", "a send token of the new sign-in, asked for again")
+        self.assertEqual(self.posts[1][1]["refresh_token"], "rt-b")
+
+    def test_a_failed_sign_in_keeps_the_one_before(self):
+        self.kept[self.t.store(CONF)] = "rt-a"
+        self.t._access[self.t.store(CONF)] = ("at-a", time.time() + 600)
+        with self.token_endpoint(refusal("50011", "redirect")), self.assertRaises(kteams.TeamsError):
+            self.t.redeem(CONF, "c", "http://localhost:1", "v")
+        self.assertEqual((self.t.access(CONF), self.kept[self.t.store(CONF)]), ("at-a", "rt-a"))
+
+    def test_a_refresh_for_an_ended_sign_in_keeps_nothing(self):
+        """TEAMS-3a: a refresh on its way while the user signs in again: its answer is dropped, the new sign-in's kept."""
+        for ask in ("access", "access_send"):
+            with self.subTest(ask):
+                conf = {**CONF, "send": True}
+                self.t._access.clear()
+                self.kept[self.t.store(conf)] = "rt-a"
+                answers = iter([{**TOKEN, "access_token": "at-a", "refresh_token": "rt-a2"},
+                                {**TOKEN, "access_token": "at-b", "refresh_token": "rt-b2"}])
+
+                def urlopen(req, timeout=30):
+                    a = next(answers)
+                    if a["access_token"] == "at-a":  # the user signs in as B while A's refresh is on its way
+                        self.t._new_signin(conf)
+                        self.kept[self.t.store(conf)] = "rt-b"
+                        if ask == "access":
+                            self.t._access[self.t.store(conf)] = ("at-b-read", time.time() + 600)
+                    return answer(a)
+                with mock.patch.object(urllib.request, "urlopen", urlopen):
+                    got = getattr(self.t, ask)(conf)
+                self.assertEqual(got, "at-b-read" if ask == "access" else "at-b")
+                self.assertNotEqual(self.kept[self.t.store(conf)], "rt-a2", "A's rotated refresh token is not kept")
+                self.assertNotIn("at-a", [v[0] for v in self.t._access.values()])
+
     def test_a_reply_posts_with_the_send_token(self):
         conf = {**CONF, "send": True}
         self.t._access[self.t.store(conf)] = ("at-read", time.time() + 600)
@@ -692,7 +736,13 @@ class Send(unittest.TestCase):
         self.s.send("19:a", text)
         self.assertEqual(self.asked[0][1], text, "the dialog shows the lines as they are")
         self.assertEqual(self.posts[0][1], {"body": {"contentType": "html", "content":
-                         "Done:<br>- the fix<br>- its test<br><br>&nbsp; indented&nbsp; twice"}})
+                         "Done:<br>- the fix<br>- its test<br><br>&nbsp;&nbsp;indented&nbsp; twice"}})
+
+    def test_indents_stay(self):
+        """#752: a line's indent stays, one space or a tab (four), next to markup that stays text."""
+        self.s.send("19:a", "if ready:\n send()\n\tdone <a href='x'>@all</a>")
+        self.assertEqual(self.posts[0][1]["body"]["content"],
+                         "if ready:<br>&nbsp;send()<br>&nbsp;&nbsp;&nbsp;&nbsp;done &lt;a href=&#x27;x&#x27;&gt;@all&lt;/a&gt;")
 
     def test_a_thread_gets_a_reply(self):
         self.s.send("19:general:t1", "on it")
