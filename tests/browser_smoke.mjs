@@ -626,7 +626,7 @@ try {
   const pin = await ev(`(() => {
     const st = {key: "s:a", hist: [], tty: "t1"}, inp = f => ({tty: "t2", follow: f, valid: new Set(["s:a", "s:b"]), sessions: [{id: "a", tty: "t1"}, {id: "b", tty: "t2"}]});
     const on = mapNextFocus(st, inp(true)).key, off = mapNextFocus(st, inp(false)).key;
-    const was = MAPF.follow, mr = mapRefresh; mapRefresh = () => {}; mapFollow(false); const stored = localStorage.getItem("mc.mapFollow"), f1 = MAPF.follow; mapFollow(was); mapRefresh = mr;
+    const was = MAPF.follow, mr = redraw; redraw = () => Promise.resolve(); mapFollow(false); const stored = localStorage.getItem("mc.mapFollow"), f1 = MAPF.follow; mapFollow(was); redraw = mr;
     const opened = [], wo = window.open; window.open = u => opened.push(u);
     const b = el("button"); document.body.append(b);
     calDetails({subject: "Sync", s: new Date(2026, 0, 1, 10), e: new Date(2026, 0, 1, 11), join: "https://meet/x", web: "https://cal/x"}, b);
@@ -1511,7 +1511,7 @@ try {
       lane: ["me","busy","done","snoozed"][i % 4],
       label: {code: ["permission","working","ready","question"][i % 4], snoozed: i % 4 === 3}
     }));
-    const draw = n => { LAST = {...saved, recaps: [], live: sessions.slice(0,n)}; refresh.local = true; refresh(); };
+    const draw = n => { LAST = {...saved, recaps: [], live: sessions.slice(0,n)}; redraw(); };
     try {
       setView("board");
       for (const n of [1,4,10,14,20,40]) {

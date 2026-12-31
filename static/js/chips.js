@@ -1,3 +1,4 @@
+import {UP} from "./commands.js";
 import Radar from "./state/radar.js";
 import {t} from "./i18n.js";
 import {PR_ST, api, buildState, buildsState, chipWrap, el, gi, icon, keyUrl, link, nodeOf, prName, tcCounts, tcLabel, tcStyle,
@@ -5,7 +6,7 @@ import {PR_ST, api, buildState, buildsState, chipWrap, el, gi, icon, keyUrl, lin
 import {CHAINS, cardResize, openOwn, splitKey, splitPr, toggleChain} from "./sessions.js";
 import {catDot, dismiss, feedAsk, hideRef, ibFeed, mD, mailAsk, mailWhen, prAsk, prCatLabel, prD, prReason, prSeen,
   showRef} from "./inbox.js";
-import {refresh} from "./board.js";
+
 // G61 (#745) step 1: a card's objects as the views draw them (chips, the folded card's summary line, the open card's
 // tree, a build chain's pipeline). They call the views (go to a session, a PR's menu, refresh), so they sit above util.js,
 // which is the page's base and imports no view (ARCH-19).
@@ -14,8 +15,8 @@ import {refresh} from "./board.js";
 // is marked; one in another session carries ↗; the others are mentions. "⋯" on hover opens what can be done with a
 // chip, in words (chipMenu). Without a session (the archive's cards) a chip is a plain link.
 // M-1: the user says the session works on a task it only mentions (or another session has): linked by hand
-function unlinkKey(sid, key) { return api("/api/link", {sid, key, on: false}).then(() => { toast(t("unlinked")); refresh(); }).catch(x => toast(x.message)); }
-function makeOwn(sid, key) { return api("/api/link", {sid, key}).then(() => { toast(t("madeOwn", key)); refresh(); }).catch(x => toast(x.message)); }
+function unlinkKey(sid, key) { return api("/api/link", {sid, key, on: false}).then(() => { toast(t("unlinked")); UP.refresh(); }).catch(x => toast(x.message)); }
+function makeOwn(sid, key) { return api("/api/link", {sid, key}).then(() => { toast(t("madeOwn", key)); UP.refresh(); }).catch(x => toast(x.message)); }
 // a chip menu's extra items: a list (the map's focus) goes with the actions; carriedItems also gives what ends the menu
 const chipExtra = x => Array.isArray(x) ? {act: x, end: []} : x || {act: [], end: []};
 const chipEnd = (end, remove) => { const r = [...end, remove].filter(Boolean); return r.length ? ["-", ...r] : []; };
@@ -106,7 +107,7 @@ function saveTree() { try { localStorage.setItem("mc.tree", JSON.stringify(TREE)
 function treeSet(sid, key, open) {
   TREE[sid + "|" + key] = open; saveTree();
   cardResize(sid);  // CARD-17: the user opened or folded a node: the card may grow
-  refresh.local = true; refresh().finally(() => refresh.local = false);
+  UP.redraw();
 }
 // a gone session's choices go with it
 function keepTree(tree, liveIds) { return Object.fromEntries(Object.entries(tree).filter(([k]) => k.startsWith("a:") || liveIds.has(k.split("|")[0]))); }
