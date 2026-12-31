@@ -404,8 +404,8 @@ function teamsReply(it) {
   $("trText").value = "";
   $("trSend").disabled = false;
   $("trSend").onclick = async () => {
-    const text = $("trText").value.trim();
-    if (!text) return;
+    const text = $("trText").value;  // #758: as written, its first line's indent too; the board trims the rest
+    if (!text.trim()) return;
     $("trSend").disabled = true;
     toast(t("teamsConfirmHint"));
     try {
@@ -438,8 +438,8 @@ function teamsWrite() {
   $("twWho").value = ""; $("twText").value = ""; $("twTo").textContent = ""; $("twPeople").replaceChildren(); $("twSend").disabled = true;
   $("twWho").oninput = () => { who = null; $("twSend").disabled = true; $("twTo").textContent = ""; clearTimeout(timer); timer = setTimeout(find, 300); };
   $("twSend").onclick = async () => {
-    const text = $("twText").value.trim();
-    if (!who || !text) return;
+    const text = $("twText").value;  // #758: as written
+    if (!who || !text.trim()) return;
     $("twSend").disabled = true;
     toast(t("teamsConfirmHint"));
     try {

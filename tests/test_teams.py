@@ -154,6 +154,57 @@ class Flow(unittest.TestCase):
             self.t.redeem(CONF, "c", "http://localhost:1", "v")
         self.assertEqual((self.t.access(CONF), self.kept[self.t.store(CONF)]), ("at-a", "rt-a"))
 
+    def test_a_refresh_during_the_switch_waits_for_it(self):
+        """TEAMS-3a (#758): a send token asked while the new sign-in is being kept (the keychain is slow) waits, then is
+        asked with the new sign-in's refresh token: never reading as B and sending as A."""
+        import threading
+        conf = {**CONF, "send": True}
+        self.kept[self.t.store(conf)] = "rt-a"
+        got, waited = [], []
+        real_set = config.keychain_set
+
+        def slow_set(store, value):
+            if value == "rt-b":
+                th = threading.Thread(target=lambda: got.append(self.t.access_send(conf)))
+                th.start(); th.join(0.3); waited.append(th.is_alive()); self.th = th
+            return real_set(store, value)
+        with self.token_endpoint({**TOKEN, "access_token": "at-read-b", "refresh_token": "rt-b"},
+                                 {**TOKEN, "access_token": "at-send-b", "refresh_token": "rt-b2"}), \
+                mock.patch.object(config, "keychain_set", slow_set):
+            self.t.redeem(conf, "code-b", "http://localhost:1", "v")
+            self.th.join(5)
+        self.assertEqual(waited, [True], "it waited for the sign-in to be kept")
+        self.assertEqual(self.posts[1][1]["refresh_token"], "rt-b")
+        self.assertEqual((got, self.t.access(conf), self.t.access_send(conf)), (["at-send-b"], "at-read-b", "at-send-b"))
+
+    def test_the_keychain_refusing_keeps_the_sign_in_before_whole(self):
+        """TEAMS-3a (#758): the new sign-in's refresh token not kept, or none given: the one before stays, all of it."""
+        conf = {**CONF, "send": True}
+        for why, answer_, keychain_ok in (("keychain", {**TOKEN, "access_token": "at-b", "refresh_token": "rt-b"}, False),
+                                          ("no refresh token", {**TOKEN, "access_token": "at-b", "refresh_token": ""}, True)):
+            with self.subTest(why):
+                self.kept[self.t.store(conf)] = "rt-a"
+                self.t._access[self.t.store(conf)] = ("at-read-a", time.time() + 600)
+                self.t._access[self.t.store(conf) + ":send"] = ("at-send-a", time.time() + 600)
+                before = self.t.signin(conf)
+                with self.token_endpoint(answer_), mock.patch.object(config, "keychain_set", lambda s, v: keychain_ok), \
+                        self.assertRaises(kteams.TeamsError):
+                    self.t.redeem(conf, "code-b", "http://localhost:1", "v")
+                self.assertEqual((self.t.signin(conf), self.kept[self.t.store(conf)]), (before, "rt-a"))
+                self.assertEqual((self.t.access(conf), self.t.access_send(conf)), ("at-read-a", "at-send-a"))
+
+    def test_a_refusal_for_an_ended_sign_in_does_not_sign_the_new_one_out(self):
+        self.kept[self.t.store(CONF)] = "rt-a"
+
+        def urlopen(req, timeout=30):
+            with self.t._lock:  # the user signs in as B while A's refresh is on its way, then A's is refused for good
+                self.t._new_signin(CONF); self.kept[self.t.store(CONF)] = "rt-b"
+            raise urllib.error.HTTPError("https://login", 400, "Bad Request", {}, io.BytesIO(json.dumps(
+                {"error": "invalid_grant", "error_description": "AADSTS70008: expired", "error_codes": [70008]}).encode()))
+        with mock.patch.object(urllib.request, "urlopen", urlopen), self.assertRaises(kteams.TeamsError):
+            self.t.access(CONF)
+        self.assertEqual(self.kept[self.t.store(CONF)], "rt-b", "B's sign-in stays")
+
     def test_a_refresh_for_an_ended_sign_in_keeps_nothing(self):
         """TEAMS-3a: a refresh on its way while the user signs in again: its answer is dropped, the new sign-in's kept."""
         for ask in ("access", "access_send"):
@@ -724,7 +775,7 @@ class Send(unittest.TestCase):
 
     def test_sent_after_my_click_as_plain_text(self):
         text = '<at id="0">All</at> <b>done</b> & "ok"'
-        self.assertEqual(self.s.send("19:a", "  " + text + "\n"), {"sent": True})
+        self.assertEqual(self.s.send("19:a", "\n" + text + "  \n"), {"sent": True})
         self.assertEqual(self.asked, [("MY CENTER → Teams: @Bob", text)], "the dialog shows where and the exact text")
         self.assertEqual(self.posts, [("/chats/19%3Aa/messages", {"body": {"contentType": "html", "content":
                          "&lt;at id=&quot;0&quot;&gt;All&lt;/at&gt; &lt;b&gt;done&lt;/b&gt; &amp; &quot;ok&quot;"}})],
@@ -737,6 +788,12 @@ class Send(unittest.TestCase):
         self.assertEqual(self.asked[0][1], text, "the dialog shows the lines as they are")
         self.assertEqual(self.posts[0][1], {"body": {"contentType": "html", "content":
                          "Done:<br>- the fix<br>- its test<br><br>&nbsp;&nbsp;indented&nbsp; twice"}})
+
+    def test_the_first_lines_indent_stays(self):
+        """#758: blank lines before and spaces after go; the first line's indent reaches the dialog and Teams."""
+        self.s.send("19:a", "\n \n    code()\n  more  \n\n")
+        self.assertEqual(self.asked[0][1], "    code()\n  more")
+        self.assertEqual(self.posts[0][1]["body"]["content"], "&nbsp;&nbsp;&nbsp;&nbsp;code()<br>&nbsp;&nbsp;more")
 
     def test_indents_stay(self):
         """#752: a line's indent stays, one space or a tab (four), next to markup that stays text."""
@@ -931,7 +988,7 @@ class NewChat(unittest.TestCase):
             x.stop()
 
     def test_sent_after_my_click_in_a_new_chat(self):
-        self.assertEqual(self.s.write(0, "u-pat", " hi there "), {"sent": True, "to": "Pat Doe <pat@example.test>"})
+        self.assertEqual(self.s.write(0, "u-pat", "\n\nhi there "), {"sent": True, "to": "Pat Doe <pat@example.test>"})
         self.assertEqual(self.asked, [("MY CENTER → Teams: Pat Doe <pat@example.test>", "hi there")], "the directory's name, the exact text")
         (p1, chat), (p2, msg) = self.posts
         self.assertEqual((p1, chat["chatType"]), ("/chats", "oneOnOne"))

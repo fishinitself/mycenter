@@ -776,7 +776,10 @@ TEAMS-3. The refresh token is kept only in the OS keychain (macOS Keychain, Linu
          the state, a log, the page or a model call; the sign-in's code is not logged. Sign out deletes it.
 TEAMS-3a. A sign-in, or a sign-out, ends the sign-in before it (#752): none of its tokens is used again, the send
          token (TEAMS-6) included, so after signing in as another account nothing goes out as the one before; a token
-         asked for the ended sign-in that comes back after it is not kept, in memory or in the keychain.
+         asked for the ended sign-in that comes back after it is not kept, in memory or in the keychain. The new
+         sign-in starts only once its refresh token is in the keychain (#758): a sign-in that gives none, or that the
+         keychain does not take, leaves the one before whole; a token asked while the switch is kept waits for it and
+         is asked as the new sign-in, so reading and sending are always the same account.
 TEAMS-4. A sign-in error is said in plain words with what to do: a public app (no secret needed), a confidential one
          (it needs its secret), a wrong secret, a redirect URI that does not match, Conditional Access that wants a
          compliant device (Safari or Edge, or Chrome with Microsoft's Single Sign-On extension), permissions not
@@ -786,7 +789,7 @@ TEAMS-6. Nothing is sent to Teams without the user confirming that very message 
          thread on the Radar is written in the page (Reply); Send… asks in a dialog of the operating system, not of
          the page, that shows where it goes and the exact text, Cancel the default, for two minutes; only a click on
          Send there sends it, once, as the text it showed: no mention or markup is made from it, and its line breaks
-         and indents stay (#750, #752; Teams drops a plain-text body's, so the body is HTML of the escaped text, a line
+         and indents stay, the first line's too: only blank lines before it and spaces after it go (#750, #752, #758; Teams drops a plain-text body's, so the body is HTML of the escaped text, a line
          break `<br>`, leading and repeated spaces `&nbsp;`, a tab four). The board's API
          is open to any program with its token, a session's model among them, so the page's own button proves
          nothing: no tool, config tool or API call alone sends, and no dialog that can be shown (no desktop) means no
