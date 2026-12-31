@@ -1,5 +1,6 @@
 import {AGENT_NAMES, I18N, LANG, applyStatic, setLang, t} from "./i18n.js";
-import {$, CFG, COLORS, api, chipMenu, el, every, gi, icon, prLabel, sesName, setCfg, toast} from "./util.js";
+import {CFG, setCfg} from "./cfg.js";
+import {$, COLORS, api, chipMenu, el, every, gi, icon, prLabel, sesName, toast} from "./util.js";
 import {PROPS, applyProps, askInApp, collapseAll, goTo, opApi, openLabels, openProps, openSession, openingMsg, queued} from "./sessions.js";
 import {cloneGo, hhmm, isCmd, loadCal, loadFeeds, loadMail, loadPrs, objectOf, renderPrs, teamsWrite} from "./inbox.js";
 import {FRONT, LAST, NODES, SEARCH, applySections, checkSources, fitViewSw, loadArchive, paceLoop, paintViewBtns,

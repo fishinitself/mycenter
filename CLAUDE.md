@@ -8,7 +8,7 @@ A local board of coding agents' sessions (Claude Code and Codex, AG-0), and of e
 
 - **Python standard library only, Python 3.9+.**
   - No pip packages at run time.
-  - The page is `static/index.html` (markup), `static/css/board.css` and plain scripts in `static/js/`, loaded in order and sharing one global scope: no build step, no framework, no CDN. Fonts are bundled in `static/fonts`.
+  - The page is `static/index.html` (markup), `static/css/board.css` and native ES modules in `static/js/` (entry `main.js`, ARCH-9..ARCH-19): no build step, no framework, no CDN. Fonts are bundled in `static/fonts`.
 - **Nothing organization-specific in the code.** Hosts, project keys and logins come from the config.
 - **Issue keys** (Jira-style `ABC-123`) never go into commit messages, PR titles, PR descriptions or branch names. The repository is meant to be public. In tests and examples use `ABC-1`.
 - **The platform decides what it already knows.** Merge requirements come from GitHub and Bitbucket, not from board settings. The board's own rules are about attention: what to show, where, and what is urgent.
@@ -124,7 +124,8 @@ around a test.
   end, only what another imports; nothing goes on `window`/`globalThis` (check_page says which import is missing or
   unused). A subject the page shares goes into a state module under `static/js/state/`: its state private, its API
   the default export, frozen; no DOM, words, network, storage or timers in it; it imports only its siblings; one place
-  hands it the server's field; it gets a row in check_page's `MODULE`. Only `util.js` calls the network. A browser
+  hands it the server's field; it gets a row in check_page's `MODULE`. Only `util.js` calls the network. The base
+  (`cfg.js`, `i18n.js`, `util.js`) imports no view, and the views' import cycle may only shrink (ARCH-19). A browser
   test reaches the page's names through `tests/page_seam.mjs`.
 - **A page script declares, `main.js` starts (ARCH-17):** start-up work goes into the script's `start<Name>()`, called by
   `main.js`; wiring the page (listeners, observers, timers, DOM reads) goes in a named `wire…()` its start calls, never

@@ -1,8 +1,10 @@
 import Assignments from "./state/assignments.js";
 import {AGENT_NAMES, LANG, agentWords, t} from "./i18n.js";
-import {$, CFG, COLORS, ago, api, askText, carriedTree, chipMenu, closeChipMenu, colorOf, dotsBtn, el, gi, icon,
-  keyUrl, md, menuRow, objTree, prLabel, prName, recapFresh, renameBtn, sesKey, sesName, sesParts, sesTitle, sinceOf,
-  sumLine, toast, tsSec} from "./util.js";
+import {CFG} from "./cfg.js";
+import {$, COLORS, ago, api, askText, carriedTree, chipMenu, closeChipMenu, colorOf, dotsBtn, el, gi, icon, keyUrl, md,
+  menuRow, prLabel, prName, recapFresh, renameBtn, sesKey, sesName, sesParts, sesTitle, sinceOf, toast,
+  tsSec} from "./util.js";
+import {objTree, sumLine} from "./chips.js";
 import {mapSetFocus} from "./map.js";
 import {askDone, assignWord, prNewSession, renderPrs} from "./inbox.js";
 import {FRONT, LAST, NODES, VIEW, loadArchive, paceKick, pickView, refresh} from "./board.js";

@@ -140,9 +140,9 @@ const fail = msg => { console.error(msg); process.exit(1); };
 }
 // CARD-10: a card's tree is open at first, its groups folded; what the user chose is kept, and goes with the session
 {
-  const src = fs.readFileSync(path.join(STATIC, "js", "util.js"), "utf8");
+  const src = fs.readFileSync(path.join(STATIC, "js", "chips.js"), "utf8");
   const line = name => src.match(new RegExp("^const " + name + " = .*$", "m"))[0];
-  const {treeOpen, keepTree} = new Function("TREE", line("treeOpen") + fnSrc("util.js", "keepTree") + "; return {treeOpen, keepTree};")({"s1|ABC-1": false, "s1|grp:mention": true});
+  const {treeOpen, keepTree} = new Function("TREE", line("treeOpen") + fnSrc("chips.js", "keepTree") + "; return {treeOpen, keepTree};")({"s1|ABC-1": false, "s1|grp:mention": true});
   const got = [treeOpen("s1", "ABC-1"), treeOpen("s1", "ABC-2"), treeOpen("s1", "grp:mention"), treeOpen("s1", "grp:owned")].join();
   if (got !== "false,true,true,false") fail(`treeOpen (CARD-10): ${got}`);
   const kept = Object.keys(keepTree({"s1|a": true, "s2|b": false, "s3|grp:x": true}, new Set(["s1", "s3"]))).join();
@@ -150,7 +150,7 @@ const fail = msg => { console.error(msg); process.exit(1); };
 }
 // CARD-9: the summary line: the roots with what under them needs a look (a branch with no PR yet too), and the groups' counts
 {
-  const summary = new Function("prLabel", BUILD_SRC + fnSrc("util.js", "prRef") + fnSrc("util.js", "prName") + fnSrc("util.js", "sumBadges") + fnSrc("util.js", "summary") + "; return summary;")(u => "r#" + u.split("/").pop());
+  const summary = new Function("prLabel", BUILD_SRC + fnSrc("util.js", "prRef") + fnSrc("util.js", "prName") + fnSrc("chips.js", "sumBadges") + fnSrc("chips.js", "summary") + "; return summary;")(u => "r#" + u.split("/").pop());
   const chain = (state, status) => ({kind: "chain", tc: {state, status}});
   const tree = {roots: [
     {kind: "task", ref: "ABC-1", children: [{kind: "branch", ref: "b", children: [{kind: "pr", ref: "u/12"}, {kind: "pr", ref: "u/13", me: true}, chain("finished", "FAILURE"), chain("finished", "SUCCESS")]}]},
@@ -573,7 +573,7 @@ const fail = msg => { console.error(msg); process.exit(1); };
 }
 // M-1: a task the session only mentions (or another session has) can be made its own from the task's menu: linked by hand
 {
-  const util = fs.readFileSync(path.join(STATIC, "js", "util.js"), "utf8");
+  const util = fs.readFileSync(path.join(STATIC, "js", "chips.js"), "utf8");  // G61: a card's chips
   if (!/!mine \? \[t\("cmMakeOwn"\), \(\) => makeOwn\(sid, k\)\]/.test(util) || !/function makeOwn\(sid, key\) \{ return api\("\/api\/link", \{sid, key\}\)/.test(util))
     fail("M-1: no \"make it its own\" in a task's menu");
 }
@@ -918,7 +918,7 @@ for (const lang of langs) {
 }
 
 {  // M-0e (#627 B, C): whether an object waits for me is waitsForMe (the server's needs_me), in every view
-  const js = ["board.js", "inbox.js", "map.js", "util.js", "sessions.js", "summary.js", "search.js"].map(f => [f, fs.readFileSync(path.join(STATIC, "js", f), "utf8")]);
+  const js = ["board.js", "inbox.js", "map.js", "util.js", "chips.js", "sessions.js", "summary.js", "search.js"].map(f => [f, fs.readFileSync(path.join(STATIC, "js", f), "utf8")]);
   for (const [f, src] of js) for (const w of ["urgent: pr.category", "urgent: m.group", "urgent: !!it.urgent", "live.role === \"reviewer\" || live.category", "me: true, question", "p.kind === \"msg\") return \"me\""])
     if (src.includes(w)) fail("M-0e (#627 C): " + f + " decides itself whether an object waits for me: " + w);
   for (const [f, src] of js) if (f !== "util.js" && /[.!]needs_me\b/.test(src.replace(/\/\/[^\n]*/g, ""))) fail("M-0e (#627 C): " + f + " reads needs_me itself; ask waitsForMe");
@@ -930,7 +930,7 @@ for (const lang of langs) {
   const got = [sinceOf({lane: "busy", status_since: 100, entry: e(500)}), sinceOf({lane: "me", status_since: 100, entry: e(500)}),
     sinceOf({lane: "me", status_since: 100, label: {code: "pr_waits"}, entry: e(500)}), sinceOf({lane: "done", status_since: 900, entry: e(500)})];
   if (got.join() !== "100,500,100,900") fail("M-0f (#627 D): since " + got.join());
-  const js = ["board.js", "inbox.js", "map.js", "sessions.js", "summary.js", "search.js"].map(f => [f, fs.readFileSync(path.join(STATIC, "js", f), "utf8")]);
+  const js = ["board.js", "inbox.js", "map.js", "sessions.js", "chips.js", "summary.js", "search.js"].map(f => [f, fs.readFileSync(path.join(STATIC, "js", f), "utf8")]);
   for (const [f, src] of js) for (const w of ["Math.max(s.status_since", "now - (s.status_since", "Math.round(s / 3600)", "function mapSince("])
     if (src.includes(w)) fail("M-0f (#627 D, E): " + f + " decides a since or an age itself: " + w);
   if (!fnSrc("inbox.js", "rsAge").includes("ago(")) fail("M-0f (#627 E): the Radar's age is not the one format");
@@ -942,7 +942,7 @@ for (const lang of langs) {
     recapFresh(s("me", 100), {at: 300, cutoff: iso(90)}), recapFresh(s("me", 100), {at: 300, cutoff: iso(100)}), recapFresh(s("me", 100, 150), {at: 120}),
     recapFresh(null, {at: 1}), recapFresh(s("me", 100), null)];
   if (got.join() !== "true,false,false,false,true,false,false,false") fail("M-0g (#627 F): recap freshness " + got.join());
-  const js = ["board.js", "inbox.js", "sessions.js", "map.js", "search.js"].map(f => [f, fs.readFileSync(path.join(STATIC, "js", f), "utf8")]);
+  const js = ["board.js", "inbox.js", "sessions.js", "chips.js", "map.js", "search.js"].map(f => [f, fs.readFileSync(path.join(STATIC, "js", f), "utf8")]);
   for (const [f, src] of js) for (const w of ["tsSec(rc.cutoff) >=", "> rc.at + 5", "<= x.at + 1", "(RECAPS.get(by.entry.id) || {}).next"])
     if (src.includes(w)) fail("M-0g (#627 F): " + f + " decides itself whether a recap is current: " + w);
 }
@@ -957,7 +957,7 @@ for (const lang of langs) {
     prName("https://github.com/o/web/pull/7", true), prName("https://gl.example/g/api/-/merge_requests/3", true), prName("api!12", true),
     prName({label: "web#9", ref: "https://x/y"}, true), prName({ref: "https://bb.example/projects/P/repos/core/pull-requests/41"})];
   if (got.join("|") !== "api!12|!12|web#7|#7|!3|!12|#9|core#41") fail("M-0i (#627 H): names " + got.join("|"));
-  const js = ["board.js", "inbox.js", "map.js", "util.js", "sessions.js", "summary.js", "search.js", "dialogs.js"].map(f => [f, fs.readFileSync(path.join(STATIC, "js", f), "utf8")]);
+  const js = ["board.js", "inbox.js", "map.js", "util.js", "chips.js", "sessions.js", "summary.js", "search.js", "dialogs.js"].map(f => [f, fs.readFileSync(path.join(STATIC, "js", f), "utf8")]);
   for (const [f, src] of js) for (const w of ['"#" + ((', '"#" + o.key.split', ".label || prLabel(", 'o.ref.replace(/^https?:', '(pr.src === "GL" ? "!" : "#") + pr.id'])
     if (src.replace(fnSrc("util.js", "prName"), "").replace(fnSrc("util.js", "prRef"), "").includes(w)) fail("M-0i (#627 H): " + f + " names a pull request itself: " + w);
 }
@@ -968,14 +968,14 @@ for (const lang of langs) {
   if (got.join() !== "run,run,ok,fail,ok,fail,fail,run") fail("M-0j (#627 K): build states " + got.join());
   if ([buildsState([{state: "passed"}, {state: "running"}]), buildsState([{state: "passed"}, {state: "failed"}]), buildsState([{state: "passed"}])].join() !== "run,fail,ok")
     fail("M-0j (#627 K): several builds");
-  for (const f of ["util.js", "map.js", "sessions.js", "board.js"]) {
+  for (const f of ["util.js", "chips.js", "map.js", "sessions.js", "board.js"]) {
     const src = fs.readFileSync(path.join(STATIC, "js", f), "utf8").replace(fnSrc("util.js", "buildState"), "");
     for (const w of ['state !== "finished"', 'state === "finished"', 'status !== "SUCCESS"', 'status === "SUCCESS"'])
       if (src.includes(w)) fail("M-0j (#627 K): " + f + " decides a build's state itself: " + w);
   }
 }
 {  // M-0k (#627 L): working is the session's lane (the server's one answer), never the process's raw status
-  for (const f of ["board.js", "inbox.js", "map.js", "sessions.js", "search.js", "dialogs.js", "summary.js", "util.js"])
+  for (const f of ["board.js", "inbox.js", "map.js", "sessions.js", "search.js", "dialogs.js", "summary.js", "util.js", "chips.js"])
     if (/\.status [!=]== "busy"/.test(fs.readFileSync(path.join(STATIC, "js", f), "utf8"))) fail("M-0k (#627 L): " + f + " reads working from the raw status, not the lane");
 }
 {  // M-0l (#627 N): what can be done with a session is its agent's caps (AG-3), never a guess from the agent's name
@@ -988,7 +988,7 @@ for (const lang of langs) {
     nodeOf({kind: "pr", ref: "https://gl.example/g/api/-/merge_requests/3"}, true), nodeOf({kind: "mail", label: "Ann", web: "https://m"}), nodeOf({kind: "chain", ref: "https://tc/b/7"})]
     .map(o => [o.icon, o.label, o.url].join(",")).join("|");
   if (got !== "task,ABC-1,https://j/ABC-1|task,x,https://b|branch,feat/a,|pr,!3,https://gl.example/g/api/-/merge_requests/3|mail,Ann,https://m|,TC 7,") fail("M-0m (#627 I): nodes " + got);
-  for (const f of ["util.js", "map.js"]) {
+  for (const f of ["util.js", "chips.js", "map.js"]) {
     const src = fs.readFileSync(path.join(STATIC, "js", f), "utf8");
     for (const w of ['gi(r.kind === "task" ? "task"', 'r.kind === "task" ? (r.keyless', 'o.kind === "branch" ? o.node.ref : prName(', '[gi("task"), " " + n.ref] : n.kind === "pr"'])
       if (src.includes(w)) fail("M-0m (#627 I): " + f + " decides a node's look itself: " + w);
@@ -1032,7 +1032,7 @@ for (const lang of langs) {
   if (/\bVIEW\b/.test(cm)) fail("#653: cardMenu branches by the view (only whereItems may)");
   const [onMap, onBoard] = wh.split(/\n\s*return \[\[t\("cmOnMap"/);  // the map's items, then the Board's
   if (!onBoard || /cmOnMap/.test(onMap) || /cmOnBoard/.test(onBoard)) fail("#653: a view's menu offers to show the session in that same view");
-  const all = ["util.js", "sessions.js", "board.js", "map.js", "inbox.js", "i18n.js"].map(f => fs.readFileSync(path.join(STATIC, "js", f), "utf8")).join("\n");
+  const all = ["util.js", "chips.js", "sessions.js", "board.js", "map.js", "inbox.js", "i18n.js"].map(f => fs.readFileSync(path.join(STATIC, "js", f), "utf8")).join("\n");
   for (const w of ["boardPin", "BoardPin", "pinBoardName", "cmEdit", "cmRenamePick"]) if (all.includes(w)) fail("#653: " + w + " is left in the page");
   for (const f of ["sessions.js", "map.js", "inbox.js"]) if (/class: "(icon )?(card|rs|mn-go mn)-dots/.test(fs.readFileSync(path.join(STATIC, "js", f), "utf8"))) fail("#653: " + f + " makes its own ⋯, not dotsBtn");
 }
@@ -1049,7 +1049,7 @@ for (const lang of langs) {
     if (off.today.length !== 1 || off.to.getHours() !== 18) fail("#663: an absence over the day is drawn where it overlaps, stretching nothing");
   }
   {  // NOTE-2 (#672): only board.js shows a notification (notifyShow), on the Notifications module's plan
-    for (const f of ["sessions.js", "map.js", "inbox.js", "summary.js", "dialogs.js"])
+    for (const f of ["sessions.js", "chips.js", "map.js", "inbox.js", "summary.js", "dialogs.js"])
       if (/new Notification\(/.test(fs.readFileSync(path.join(STATIC, "js", f), "utf8"))) fail("NOTE-2: " + f + " notifies by itself; notifyTurn decides");
   }
 // NOTE-4 (#703): a wait is claimed only under the lock every board tab shares
@@ -1102,13 +1102,52 @@ for (const f of modules) {
 }
 // ARCH-14: index.html loads one script from a file, the entry module main.js (beside it only its inline scripts: the
 // theme before the first paint, the token); main.js starts the page's scripts in this order, after every module ran
-const ORDER = ["i18n.js", "util.js", "sessions.js", "map.js", "inbox.js", "board.js", "settings.js", "dialogs.js", "search.js", "summary.js", "main.js"];
+const ORDER = ["cfg.js", "i18n.js", "util.js", "chips.js", "sessions.js", "map.js", "inbox.js", "board.js", "settings.js", "dialogs.js", "search.js", "summary.js", "main.js"];
 if ([...files].sort().join() !== [...ORDER].sort().join()) fail("ARCH-14: the page's scripts are " + files.join() + "; check_page's ORDER says " + ORDER.join());
 {
   const tags = [...html.matchAll(/<script\b([^>]*)>/g)].map(m => m[1]);
   const loaded = tags.filter(a => /\bsrc=/.test(a));
   if (loaded.length !== 1 || !/^\s*type="module" src="\/js\/main\.js"\s*$/.test(loaded[0])) fail("ARCH-14: index.html loads " + JSON.stringify(loaded) + "; only the entry module /js/main.js");
   for (const a of tags) if (/\b(async|defer|nomodule)\b/.test(a)) fail("ARCH-14: a script loads async, deferred or nomodule: " + a);
+}
+// ARCH-19 (#745, G61): the page's layers. cfg.js imports nothing, i18n.js only cfg.js, util.js only those two (and the
+// state modules, which import only each other): the base
+// that every view stands on imports no view, so it can be read and tested alone. The views' import cycles may only
+// shrink: CYCLE is the one cycle left, and a new member, a new cycle or a smaller one (write it down) fails.
+{
+  const BASE = {"cfg.js": [], "i18n.js": ["cfg.js"], "util.js": ["cfg.js", "i18n.js"]};  // and the state modules (ARCH-10)
+  const CYCLE = ["board.js", "chips.js", "dialogs.js", "inbox.js", "map.js", "search.js", "sessions.js", "settings.js"];
+  const read = rel => fs.readFileSync(path.join(STATIC, "js", rel), "utf8");
+  const importsOf = (rel, src) => [...src.matchAll(/^import\s[^;]*?\sfrom\s+"(\.[^"]+)";/gm)]
+    .map(m => path.posix.normalize(path.posix.join(path.posix.dirname(rel), m[1])));
+  const cycles = graph => {  // the strongly connected parts of more than one script (Tarjan)
+    const idx = new Map(), low = new Map(), stack = [], on = new Set(), out = []; let n = 0;
+    const visit = v => {
+      idx.set(v, n); low.set(v, n++); stack.push(v); on.add(v);
+      for (const w of graph[v] || []) {
+        if (!idx.has(w)) { visit(w); low.set(v, Math.min(low.get(v), low.get(w))); }
+        else if (on.has(w)) low.set(v, Math.min(low.get(v), idx.get(w)));
+      }
+      if (low.get(v) === idx.get(v)) { const c = []; let w; do { w = stack.pop(); on.delete(w); c.push(w); } while (w !== v); if (c.length > 1) out.push(c.sort()); }
+    };
+    for (const v of Object.keys(graph)) if (!idx.has(v)) visit(v);
+    return out;
+  };
+  {  // the check itself: a cycle through three, a script on its own, a self-standing pair
+    const got = cycles({a: ["b"], b: ["c"], c: ["a", "d"], d: [], e: ["f"], f: ["e"]}).map(c => c.join("")).sort().join();
+    if (got !== "abc,ef") fail("ARCH-19: the cycle check finds " + got);
+    if (importsOf("x/y.js", 'import {a} from "../z.js";\nimport B from "./w.js";\n// import {c} from "./no.js";').join() !== "z.js,x/w.js") fail("ARCH-19: imports read wrong");
+  }
+  const rels = [...files, ...fs.readdirSync(path.join(STATIC, "js", "state")).filter(f => f.endsWith(".js")).map(f => "state/" + f)];
+  const graph = Object.fromEntries(rels.map(r => [r, importsOf(r, read(r))]));
+  for (const [f, may] of Object.entries(BASE)) {
+    const extra = graph[f].filter(x => !may.includes(x) && !x.startsWith("state/"));
+    if (extra.length) fail(`ARCH-19: ${f} is the page's base and imports ${extra.join(", ")}; it may import only ${may.join(", ") || "nothing"}`);
+  }
+  const found = cycles(graph).map(c => c.join(", "));
+  if (found.length !== 1 || found[0] !== CYCLE.join(", "))
+    fail("ARCH-19: the page's import cycles are [" + found.join("] [") + "]; check_page's CYCLE says [" + CYCLE.join(", ") + "]" +
+      (found.length === 1 && found[0].split(", ").every(x => CYCLE.includes(x)) ? ": it shrank, write the smaller one down" : ""));
 }
 // ARCH-17: a script's top level only declares and sets up its own data: what it does at the start, with another
 // script's names or with page functions, is in its start function, which main.js calls in the scripts' order; and no

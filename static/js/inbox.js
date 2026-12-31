@@ -1,9 +1,10 @@
 import Assignments from "./state/assignments.js";
 import Radar from "./state/radar.js";
 import {LANG, t} from "./i18n.js";
-import {$, CFG, CHIP_MENU, COLORS, actToast, ago, api, chipMenu, closeChipMenu, dotsBtn, el, every, gi, holdFocus,
-  icon, keepMenu, keyUrl, legendPick, menuRow, placeChipMenu, popMenu, prName, prRef, recapFresh, sesName, sesTitle,
-  toast, tsSec, waitsForMe} from "./util.js";
+import {CFG} from "./cfg.js";
+import {$, CHIP_MENU, COLORS, actToast, ago, api, chipMenu, closeChipMenu, dotsBtn, el, every, gi, holdFocus, icon,
+  keepMenu, keyUrl, legendPick, menuRow, placeChipMenu, popMenu, prName, prRef, recapFresh, sesName, sesTitle, toast,
+  tsSec, waitsForMe} from "./util.js";
 import {RECAPS, askInApp, goTo, inApp, opApi, openSession, openingMsg, recapMark, snoozeUntil, splitKey, splitPr} from "./sessions.js";
 import {FRONT, LAST, MATCH, SEARCH, paintViewBtns, qHit, qWords, refresh, sessHit, setPanelCount, srcName} from "./board.js";
 import {CFGPROB, ccLaunch, openSettings} from "./settings.js";
