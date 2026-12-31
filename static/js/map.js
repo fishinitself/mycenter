@@ -1088,13 +1088,17 @@ function mapView(sessions) {
 }
 
 // CARD-26: + and − zoom the map when nothing else takes the keys
-addEventListener("keydown", ev => {
-  if (VIEW !== "map" || !MAPV.root || !MAPV.root.isConnected || ev.ctrlKey || ev.metaKey || ev.altKey) return;
-  if (ev.target.closest && ev.target.closest("input,textarea,select,[contenteditable]") || document.querySelector("dialog[open]")) return;
-  if (ev.key === "n" && !ev.shiftKey) { ev.preventDefault(); mapGoWaiting(); }  // CARD-28 (#514)
-  else if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "o"].includes(ev.key) && !ev.shiftKey) { ev.preventDefault(); mapKey(ev.key); }  // #515
-  else if (ev.key === "+" || ev.key === "=") { ev.preventDefault(); mapZoomBy(1.25); }
-  else if (ev.key === "-" || ev.key === "−") { ev.preventDefault(); mapZoomBy(1 / 1.25); }
-});
-addEventListener("resize", () => { if (VIEW === "map") mapApply(); });
-export {mapApply, mapSetFocus, mapView};
+function wireMapKeys() {
+  addEventListener("keydown", ev => {
+    if (VIEW !== "map" || !MAPV.root || !MAPV.root.isConnected || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    if (ev.target.closest && ev.target.closest("input,textarea,select,[contenteditable]") || document.querySelector("dialog[open]")) return;
+    if (ev.key === "n" && !ev.shiftKey) { ev.preventDefault(); mapGoWaiting(); }  // CARD-28 (#514)
+    else if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "o"].includes(ev.key) && !ev.shiftKey) { ev.preventDefault(); mapKey(ev.key); }  // #515
+    else if (ev.key === "+" || ev.key === "=") { ev.preventDefault(); mapZoomBy(1.25); }
+    else if (ev.key === "-" || ev.key === "−") { ev.preventDefault(); mapZoomBy(1 / 1.25); }
+  });
+  addEventListener("resize", () => { if (VIEW === "map") mapApply(); });
+}
+// #756: what this script does once at the page's start, called by main.js once every module has run
+function startMap() { wireMapKeys(); }
+export {mapApply, mapSetFocus, mapView, startMap};

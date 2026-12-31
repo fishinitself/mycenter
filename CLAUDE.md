@@ -127,7 +127,8 @@ around a test.
   hands it the server's field; it gets a row in check_page's `MODULE`. Only `util.js` calls the network. A browser
   test reaches the page's names through `tests/page_seam.mjs`.
 - **A page script declares, `main.js` starts (ARCH-17):** start-up work goes into the script's `start<Name>()`, called by
-  `main.js`; another script's variable changes only through its owner's setter.
+  `main.js`; wiring the page (listeners, observers, timers, DOM reads) goes in a named `wire…()` its start calls, never
+  at the top level; another script's variable changes only through its owner's setter.
 - **Where new code goes:** a call to a service → `services/`; a decision → `rules/`; reading a source →
   `sources/`; Claude sessions and terminals → `sessions/`; a config key → `settings/` (see Conventions); a page
   endpoint → the board module of that part of the page plus one route in `server.py`.

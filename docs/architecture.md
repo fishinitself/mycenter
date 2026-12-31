@@ -106,7 +106,7 @@ The packages are layers: `settings` at the bottom; `services`, `rules` and `sess
 | `summary.js` | the Summary page (Day and Week) |
 | `main.js` | the start: each script's `start<Name>()`, in this order (ARCH-17) |
 
-A script's top level only declares and sets up its own data; its start-up work is its `start<Name>()`, called by `main.js` once every module has run, and another script's variable changes only through its owner's setter (ARCH-17). check_page reads the scripts' scopes with `tests/jstok.js` and checks the imports, the exports and the start; the browser tests reach the page's names through `tests/page_seam.mjs`.
+A script's top level only declares and sets up its own data, and touches neither the page nor timers (#756); its start-up work is its `start<Name>()`, called by `main.js` once every module has run, and another script's variable changes only through its owner's setter (ARCH-17). check_page reads the scripts' scopes with `tests/jstok.js` and checks the imports, the exports and the start; the browser tests reach the page's names through `tests/page_seam.mjs`.
 - **Data:** state comes from polling `/api/state` and the per-source snapshots; local re-renders use `refresh.local`.
 - **`SCHEMA`** (in `settings.js`) declares the Settings tabs and their fields; `fieldEl` draws them by type.
 - **`I18N`** holds the texts of the four languages.

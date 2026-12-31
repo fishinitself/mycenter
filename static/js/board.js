@@ -13,7 +13,8 @@ import {CFGPROB, CFGVER, applyConfig, renderArchive, setCfgNews, setCfgProb, set
 import {openCreate, renderPower, taskId, taskRow} from "./dialogs.js";
 // re-render a card only when its data changed, so animations and expanded "+N TC" stay put
 const NODES = new Map();
-let VIEW = document.documentElement.dataset.view === "map" ? "map" : "board";  // PANE-7: two views, the Board and the Map
+let VIEW = "board";  // as index.html's first script reads it before the first paint
+try { VIEW = localStorage.getItem("mc.view") === "map" ? "map" : "board"; } catch (_) {}  // PANE-7: two views, the Board and the Map
 function pickView(v) { setView(v === "map" && VIEW === "map" ? "board" : v); }  // CARD-21: the map's button again goes back to the Board
 function setView(v) {
   v = v === "map" ? "map" : "board";  // PANE-7: there are no other views
@@ -36,11 +37,14 @@ function ibwClamp(px) {  // between a usable minimum and half of the columns' wi
   return Math.round(Math.max(IBW_MIN, Math.min(px, (cols ? cols.clientWidth : innerWidth) / 2)));
 }
 // PANE-14: toolbar order follows the initial columns, independent of later layout changes.
-const panels = new Map([...document.querySelectorAll("main [data-panel]")].map(node => [node.dataset.panel, node]));
+let panels = new Map(), LAYOUT0 = [], PANES = [], sides = [], defaultsOff = [];
 const panelHome = id => panels.get(id).dataset.home || "right";
-const LAYOUT0 = ["left", "center", "right"].map(place => [...panels.keys()].filter(id => panelHome(id) === place)).filter(col => col.length);
-const PANES = LAYOUT0.flat(), sides = PANES.filter(id => id !== "sessions");
-const defaultsOff = PANES.filter(id => !panels.get(id).hasAttribute("data-visible"));
+function readPanels() {  // the panes as index.html declares them; the first thing startBoard does
+  panels = new Map([...document.querySelectorAll("main [data-panel]")].map(node => [node.dataset.panel, node]));
+  LAYOUT0 = ["left", "center", "right"].map(place => [...panels.keys()].filter(id => panelHome(id) === place)).filter(col => col.length);
+  PANES = LAYOUT0.flat(); sides = PANES.filter(id => id !== "sessions");
+  defaultsOff = PANES.filter(id => !panels.get(id).hasAttribute("data-visible"));
+}
 const panelLabel = p => t(panels.get(p).dataset.label);
 function panesOff() { return (document.documentElement.dataset.off || "").split(" ").filter(Boolean); }
 function restorePanels() {
@@ -273,8 +277,10 @@ function splitReset(h) {  // a double click: the two beside the handle go back t
   }
   dispatchEvent(new Event("resize"));
 }
-document.addEventListener("pointerdown", ev => { const h = ev.target.closest(".psplit, .csplit"); if (h && innerWidth > 1000) splitDrag(ev, h); });
-document.addEventListener("dblclick", ev => { const h = ev.target.closest(".psplit, .csplit"); if (h) splitReset(h); });
+function wireSplits() {
+  document.addEventListener("pointerdown", ev => { const h = ev.target.closest(".psplit, .csplit"); if (h && innerWidth > 1000) splitDrag(ev, h); });
+  document.addEventListener("dblclick", ev => { const h = ev.target.closest(".psplit, .csplit"); if (h) splitReset(h); });
+}
 // PANE-5: a pane is moved by its title; the marks show where it would go; Esc or a drop outside leaves it
 function paneDrag(ev, p) {
   if (ev.button !== 0 || ev.target.closest("button, a, input") || innerWidth <= 1000) return;
@@ -326,10 +332,12 @@ function paneDrag(ev, p) {
   const up = () => end(true), esc = e => { if (e.key === "Escape") { e.stopPropagation(); end(false); } };
   addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("keydown", esc, true);
 }
-addEventListener("boardlanguagechange", () => {
-  $("panelTools").setAttribute("aria-label", t("panesHead"));
-  for (const p of PANES) setPanelCount(p, +$("badge-" + p).dataset.count);
-});
+function wireLanguage() {
+  addEventListener("boardlanguagechange", () => {
+    $("panelTools").setAttribute("aria-label", t("panesHead"));
+    for (const p of PANES) setPanelCount(p, +$("badge-" + p).dataset.count);
+  });
+}
 function setSide(on) {
   if (!on) {
     setSizes("mc.sideRestore", {off: panesOff(), ids: PANES});
@@ -373,7 +381,7 @@ function fitViewSw() {
 function viewMenu(anchor) {
   chipMenu(anchor, [...[...document.querySelectorAll(".viewsw button")].map(b => [el("span", {class: "pm-i"}, icon(b.dataset.ic || "v" + b.dataset.view), t("view" + b.dataset.view[0].toUpperCase() + b.dataset.view.slice(1))), () => pickView(b.dataset.view)])]);
 }
-if (window.ResizeObserver) new ResizeObserver(() => fitViewSw()).observe(document.querySelector(".colmain > .ibhead"));
+function wireViewSw() { if (window.ResizeObserver) new ResizeObserver(() => fitViewSw()).observe(document.querySelector(".colmain > .ibhead")); }
 function paintViewBtns() {
   for (const b of document.querySelectorAll(".viewsw button")) {
     b.classList.toggle("on", b.dataset.view === VIEW);
@@ -560,7 +568,7 @@ function noteClaim(keys, now = Date.now()) {  // -> the waits this tab tells: no
   return r.mine;
 }
 const noteLocked = fn => navigator.locks ? navigator.locks.request("mc.noteTags", fn) : Promise.resolve(fn());
-addEventListener("blur", () => { try { localStorage.removeItem("mc.noteFocus"); } catch (_) {} });
+function wireNoteFocus() { addEventListener("blur", () => { try { localStorage.removeItem("mc.noteFocus"); } catch (_) {} }); }
 function notifyTurn(ss) {  // -> a promise, settled once the notification (if any) is shown
   const byId = new Map(ss.map(s => [s.entry.id, s]));
   const r = Notifications.look(ss.map(s => ({id: s.entry.id, since: sinceOf(s) || s.status_since || 0, tty: s.tty})), {visible: boardInFront(), front: FRONT});
@@ -596,7 +604,7 @@ async function notifyToggle() {
 function sigOf(s) { const {status_since, ...rest} = s; return JSON.stringify([VIEW, rest, (RECAPS.get(s.entry.id) || {}).at, s.lane === "busy" ? 0 : status_since, OPEN.has(s.entry.id), s.tty && s.tty === FRONT.tty ? !!FRONT.front : null, [...CHAINS].filter(k => k.startsWith(s.entry.id + "|")), treeSig(s.entry.id)]); }
 
 // the aurora theme's sky: now and then a falling star, each one different, and once in a while a satellite
-(function sky() {
+function sky() {
   const calm = matchMedia("(prefers-reduced-motion: reduce)"), rnd = (a, b) => a + Math.random() * (b - a);
   const on = () => document.documentElement.dataset.theme === "aurora" && !document.hidden && !calm.matches;
   const fly = (node, frames, ms) => { document.body.append(node); node.animate(frames, {duration: ms, easing: "linear"}).onfinish = () => node.remove(); };
@@ -625,7 +633,7 @@ function sigOf(s) { const {status_since, ...rest} = s; return JSON.stringify([VI
     setTimeout(nextMeteor, rnd(12, 55) * 1000);
   })();
   setTimeout(function nextSat() { if (on()) satellite(); setTimeout(nextSat, rnd(150, 360) * 1000); }, rnd(30, 120) * 1000);
-})();
+}
 let LAST = null, FRONT = {};
 function setFront(f) { FRONT = f; }  // G58: the terminal in front, set by its owner
 // CFG-14: what a change of the sources gave the user, from the board's own data: the Radar still checking, a source's
@@ -802,8 +810,10 @@ function showCheck(src = SOURCES, now = Date.now()) {
   if (b) { b.classList.toggle("spinning", busy); b.title = [t(busy ? "checkBusy" : "checkSrc"), ...src.map(line)].join("\n"); }
   return busy;
 }
-addEventListener("blur", () => pageAway()); addEventListener("focus", () => pageBack());
-document.addEventListener("visibilitychange", () => document.hidden ? pageAway() : pageBack());
+function wireAway() {
+  addEventListener("blur", () => pageAway()); addEventListener("focus", () => pageBack());
+  document.addEventListener("visibilitychange", () => document.hidden ? pageAway() : pageBack());
+}
 // SPD-6 (#244): one state request at a time; a refresh asked while one runs is folded into one more after it
 function stateGet() {
   if (stateGet.p) { stateGet.again = true; return stateGet.p; }
@@ -829,7 +839,7 @@ async function paceLoop() {
     PACE_WAKE = null;
   }
 }
-addEventListener("visibilitychange", () => { if (!document.hidden) paceKick(); });
+function wirePace() { addEventListener("visibilitychange", () => { if (!document.hidden) paceKick(); }); }
 // ASG-6, ASG-21: a state's assignments go to their module; what it says of this tab's own hand-overs is told here
 function assignmentsFrom(list, now) {
   const r = Assignments.fromState(list, now);
@@ -926,7 +936,7 @@ function offline(why) {
 // another tab comes to the front: the board scrolls to its card, unless the board was used in the last 20 seconds
 // (it does not pull the page away from what is being read); still off screen: a pointer at that edge scrolls to it
 let FOLLOW = {tty: undefined, used: 0};
-for (const ev of ["wheel", "mousedown", "keydown", "touchstart"]) addEventListener(ev, () => { FOLLOW.used = Date.now(); }, {passive: true, capture: true});
+function wireFollow() { for (const ev of ["wheel", "mousedown", "keydown", "touchstart"]) addEventListener(ev, () => { FOLLOW.used = Date.now(); }, {passive: true, capture: true}); }
 function frontWhere(c) {  // "up", "down" or "" (visible enough)
   if (!c) return "";
   const r = c.getBoundingClientRect(), top = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--hdr")) || 0;
@@ -949,7 +959,7 @@ function frontPointer(c) {
   p.className = "front-ptr " + where;
   p.replaceChildren(gi(where === "up" ? "triU" : "triD"), " " + t("frontPtr", name ? name.firstChild.textContent : ""));
 }
-addEventListener("scroll", () => requestAnimationFrame(() => frontPointer(document.querySelector("#lSess > .card.front"))), {passive: true});
+function wireFrontPointer() { addEventListener("scroll", () => requestAnimationFrame(() => frontPointer(document.querySelector("#lSess > .card.front"))), {passive: true}); }
 // ---- the global search: live sessions, Jira tasks (as in the Tasks window), the inbox and the archive ----
 const SEARCH = {sess: 0, tasks: 0, inbox: 0};
 // PANE-9: one rule of what a search finds, for every panel; the archive's own copy is mycenter/rules/find.py (a test
@@ -1063,16 +1073,21 @@ function applySections() {
     h.classList.toggle("closed", !open);
   });
 }
-document.querySelectorAll("h2.sec").forEach(h => h.addEventListener("click", ev => {
-  if (ev.target.closest("button,a")) return;
-  SECS[h.dataset.sec] = !secOpen(h);
-  try { localStorage.setItem("mc.sections", JSON.stringify(SECS)); } catch (_) {}
-  applySections();
-  if (h.dataset.sec === "arch") loadArchive();
-}));
+function wireSections() {
+  document.querySelectorAll("h2.sec").forEach(h => h.addEventListener("click", ev => {
+    if (ev.target.closest("button,a")) return;
+    SECS[h.dataset.sec] = !secOpen(h);
+    try { localStorage.setItem("mc.sections", JSON.stringify(SECS)); } catch (_) {}
+    applySections();
+    if (h.dataset.sec === "arch") loadArchive();
+  }));
+}
 
 // G58 (#735): what this script does once at the page's start, called by main.js once every module has run
 function startBoard() {
+  readPanels();
+  wireSplits(); wireLanguage(); wireViewSw(); wireNoteFocus(); wireAway(); wirePace(); wireFollow(); wireFrontPointer(); wireSections();
+  sky();
   (function ibwLoad() {  // an older board's one width of the right column: the default width of a stack beside the sessions
     try { const w = +localStorage.getItem("mc.ibw"); if (w) document.documentElement.style.setProperty("--ibw", ibwClamp(w) + "px"); } catch (_) {}
   })();

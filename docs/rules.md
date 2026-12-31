@@ -2816,7 +2816,10 @@ ARCH-15. **The page's transport and texts have one owner each:** only `util.js` 
 ARCH-17. **A page script declares; `main.js` starts (#743).** A script's top level only declares its names and sets up its
         own data; what it does once at the start with page functions or another script's names (wiring the page, the
         first loads) is in its one `start<Name>()` (`board.js`: `startBoard`), which `main.js` calls, and only those, in
-        the scripts' order: modules that import each other run in an order of their own. No script assigns another's
+        the scripts' order: modules that import each other run in an order of their own. So a top level touches
+        neither the page nor the browser's clock (#756): no element, listener, observer, timer, `location` or event,
+        not even in a declaration's value or a function called at once; reading its own saved data (`localStorage`)
+        is setting up its data. The wiring sits in named functions (`wireSplits`, `wireHeader`, ...) its start calls. No script assigns another's
         variable (an imported name cannot be): it calls the owner's setter (`setCfg`, `setLang`, `setOpen`, ...).
         check_page reads the scripts with a tokenizer (`tests/jstok.js`).
 ARCH-16. **Each document has one job.** `docs/rules.md` says what the board does now, every rule tied to a test

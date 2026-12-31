@@ -1147,6 +1147,39 @@ if ([...files].sort().join() !== [...ORDER].sort().join()) fail("ARCH-14: the pa
     const hit = eagerRefs(bare(src), names)[0];
     if (hit) fail(`ARCH-17: ${f}:${hit[0]} uses ${hit[1]} at its top level; do it in its start function, called by main.js`);
   }
+  // #756: and nothing at the top level touches the page or the browser's clock: no element, listener, observer,
+  // timer, location or event, not even inside a declaration's value or a function called at once; reading its own
+  // saved data (localStorage) is setting up its data
+  const EFFECTS = new Set(("document window globalThis self addEventListener removeEventListener dispatchEvent setInterval setTimeout " +
+    "requestAnimationFrame ResizeObserver MutationObserver IntersectionObserver location history matchMedia Notification $ el").split(" "));
+  // and the script's own functions that do (const setHdr = () => document…): one called at the top level is an effect
+  // too. A top-level declaration runs to the next line that starts at the margin with other than a closing bracket
+  const touching = src => {
+    const lines = bare(src).split("\n"), decls = [];
+    lines.forEach((l, i) => {
+      const m = l.match(/^(?:async\s+)?(?:function\s*\*?\s*([\w$]+)|(?:const|let)\s+([\w$]+)\s*=\s*(?:async\s+)?(?:function\b|(?:\([^()]*\)|[\w$]+)\s*=>))/);
+      if (!m) return;
+      let e = i + 1;
+      while (e < lines.length && (lines[e] === "" || /^[\s})\]]/.test(lines[e]))) e++;
+      decls.push([m[1] || m[2], tokens(lines.slice(i, e).join("\n")).filter((x, k, a) => x.t === "id" && !(a[k - 1] && (a[k - 1].v === "." || a[k - 1].v === "?."))).map(x => x.v)]);
+    });
+    const hit = new Set(EFFECTS);
+    for (let grew = true; grew;) {
+      grew = false;
+      for (const [n, ids] of decls) if (!hit.has(n) && ids.some(x => x !== n && hit.has(x))) { hit.add(n); grew = true; }
+    }
+    return hit;
+  };
+  const effects = src => eagerRefs(bare(src), touching(src));
+  for (const [src, want] of [["const a = 1; function f() { document.body; addEventListener('x', g); }", 0],
+    ["document.addEventListener('x', g);", 1], ["const o = new ResizeObserver(g);", 1], ["if (location.hash) setTimeout(g, 1);", 2],
+    ["(function () { $('x').onclick = g; })();", 1], ["try { A = localStorage.getItem('a'); } catch (_) {}", 0],
+    ["const set = () => document.body;\nconst go = () => set();\ngo();", 1], ["const W = (k, l) => ({k, l});\nconst F = [W('a', 'b')];", 0]])
+    if (effects(src).length !== want) fail(`ARCH-17: check_page's top-level effects finder is wrong on ${src}: ${JSON.stringify(effects(src))}`);
+  const effectSlips = (f, src) => effects(src).map(([line, name]) => `ARCH-17: ${f}:${line} uses ${name} at its top level; wire the page in its start function`);
+  if (effectSlips("x.js", "const a = 1;\ndocument.title = 'x';").join() !== "ARCH-17: x.js:2 uses document at its top level; wire the page in its start function")
+    fail("ARCH-17: check_page's top-level effects are not said");
+  for (const [f, src] of Object.entries(pages)) for (const slip of effectSlips(f, src)) fail(slip);
   for (const [f, src] of Object.entries(pages)) {  // a name declared twice: the later one wins, silently
     const seen = new Set();
     for (const m of src.matchAll(/^(?:async )?function\s+([\w$]+)/gm)) { if (seen.has(m[1])) fail(`ARCH-17: ${f} declares ${m[1]} twice`); seen.add(m[1]); }

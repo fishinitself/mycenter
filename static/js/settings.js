@@ -1270,7 +1270,7 @@ function placeSettings() {
   d.classList.toggle("beside", on);
   d.style.width = on ? w + "px" : ""; d.style.left = on ? (r.left - 12 - w) + "px" : "";
 }
-addEventListener("resize", () => { if ($("dSettings").open) placeSettings(); });
+function wirePlace() { addEventListener("resize", () => { if ($("dSettings").open) placeSettings(); }); }
 function pvOff() { $("dSettings").classList.remove("pv-live"); pvHighlight(null); boardPreview(null); }
 function pvBlink() {
   const col = $("lNeeds").closest(".colinbox");
@@ -1326,6 +1326,7 @@ function renderArchive() {
 
 // G58 (#735): what this script does once at the page's start, called by main.js once every module has run
 function startSettings() {
+  wirePlace();
   $("dSettings").addEventListener("close", () => {
     diffHide();
     const saved = SSAVED;
