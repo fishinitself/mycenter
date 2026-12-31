@@ -2304,7 +2304,8 @@ PANE-13. **Evidence** (#327). Match words in one message, ignoring case. Support
          Group by session, with author, time, a highlighted excerpt and the number of matches. A preview shows
          the actual passage and adjacent messages as the feed shows them (safe markdown: bold, lists, tables, code,
          never HTML; #449), with the words marked, and navigation between hits. Preview sends
-         no work. Resuming a closed session, Claude's or Codex's (CX-23), takes an explicit action.
+         no work. Resuming a closed session, Claude's or Codex's (CX-23), takes an explicit action. Closing the
+         search ends its request; opening it again at once is a new search the old close never cancels (#764).
 PANE-14. **Panel controls** (#368, #369, #371). Each registered panel, including Sessions, has one
          localized toggle in the header and one content instance. Highlight visible panels and expose
          their pressed state. Toggle each independently in the grid, preserving its position and size.

@@ -302,6 +302,8 @@ function startSearch() {
     else if (!$("findDetail").hidden) { ev.preventDefault(); findBack(); }
   };
   $("dFind").onclose = () => {
+    // PANE-13 (#764): the close event comes after close(); a search opened again meanwhile is the new one's, untouched
+    if ($("dFind").open) return;
     FIND.rev++; clearTimeout(FIND.timer); FIND.tasks = null; FIND.loaded = undefined;
     $("findRows").replaceChildren(); $("findDetail").replaceChildren(); $("findPager").replaceChildren();
   };

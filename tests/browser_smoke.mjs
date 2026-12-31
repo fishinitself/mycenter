@@ -271,7 +271,12 @@ try {
       const acts = [...$("findDetail").querySelectorAll(".find-nav button")].map(b => b.textContent);
       checks.push(acts.includes(t("resume")), $("findDetail").querySelector("strong")?.textContent === "Older name · Current task");  // S-22 (#628): the headline
       LAST.recaps = keptRecaps; input.value = "";
-      $("findClose").click(); await wait(50); key(document.body, "/"); await wait(60);
+      // #764: "/" at once after closing; the dialog's close event comes late (here: sent again, so it surely comes after),
+      // and must not cancel the new search
+      const before = calls.length;
+      $("findClose").click(); key(document.body, "/"); $("dFind").dispatchEvent(new Event("close"));
+      for (let i = 0; i < 150 && calls.length === before; i++) await wait(20);
+      await wait(60);
       checks.push($("dFind").open && calls.at(-1).scope === "all");
       const labels = ids => [...document.querySelectorAll(ids)].map(n => n.textContent).join("|");
       checks.push(labels("#findScopes button") === "All|Sessions|Tasks|Radar|Recaps|Archive");
