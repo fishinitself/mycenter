@@ -1,5 +1,5 @@
 """The Teams connection (ARCH-4, SRC-1): the one way to that service."""
-import base64, json, os, re, time, urllib.error, urllib.parse, urllib.request
+import base64, html, json, os, re, time, urllib.error, urllib.parse, urllib.request
 from mycenter.settings import config, i18n
 from .base import Connection
 
@@ -236,6 +236,14 @@ class Teams(Connection):
     def _person(u):
         return {"id": u.get("id"), "name": u.get("displayName") or "", "mail": u.get("mail") or u.get("userPrincipalName") or "",
                 "title": u.get("jobTitle") or ""}
+
+    @staticmethod
+    def message(text):
+        """TEAMS-6 (#750): the body of a message the user confirmed, as it reads in the dialog. Teams does not show a
+        plain-text body's line breaks, so it goes as HTML made only from the escaped text: a line break is <br>, a run
+        of spaces stays; no tag, mention or link comes from the text itself."""
+        lines = html.escape(text).replace("\r\n", "\n").replace("\r", "\n").split("\n")
+        return {"body": {"contentType": "html", "content": "<br>".join(re.sub(r" (?= )", "&nbsp;", ln) for ln in lines)}}
 
     def post(self, conf, path, body, timeout=30):
         """A POST of JSON as me (TEAMS-6: a message the user confirmed in the system's dialog), with the send token;

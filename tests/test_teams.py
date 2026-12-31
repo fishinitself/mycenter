@@ -682,7 +682,17 @@ class Send(unittest.TestCase):
         text = '<at id="0">All</at> <b>done</b> & "ok"'
         self.assertEqual(self.s.send("19:a", "  " + text + "\n"), {"sent": True})
         self.assertEqual(self.asked, [("MY CENTER → Teams: @Bob", text)], "the dialog shows where and the exact text")
-        self.assertEqual(self.posts, [("/chats/19%3Aa/messages", {"body": {"contentType": "text", "content": text}})])
+        self.assertEqual(self.posts, [("/chats/19%3Aa/messages", {"body": {"contentType": "html", "content":
+                         "&lt;at id=&quot;0&quot;&gt;All&lt;/at&gt; &lt;b&gt;done&lt;/b&gt; &amp; &quot;ok&quot;"}})],
+                         "no mention or markup is made from the text")
+
+    def test_line_breaks_stay(self):
+        """#750: Teams drops a plain-text body's line breaks; each one goes as <br>, a blank line too, spaces stay."""
+        text = "Done:\n- the fix\r\n- its test\n\n  indented  twice"
+        self.s.send("19:a", text)
+        self.assertEqual(self.asked[0][1], text, "the dialog shows the lines as they are")
+        self.assertEqual(self.posts[0][1], {"body": {"contentType": "html", "content":
+                         "Done:<br>- the fix<br>- its test<br><br>&nbsp; indented&nbsp; twice"}})
 
     def test_a_thread_gets_a_reply(self):
         self.s.send("19:general:t1", "on it")
@@ -778,9 +788,14 @@ class SessionReply(Send):
     def test_a_claude_session_sends_after_my_click(self):
         self.assertIn("after the user clicked Send", self.reply(self.CLAUDE))
         self.assertEqual(self.asked, [("MY CENTER → Teams: @Bob", "on it")])
-        self.assertEqual(self.posts, [("/chats/19%3Aa/messages", {"body": {"contentType": "text", "content": "on it"}})])
+        self.assertEqual(self.posts, [("/chats/19%3Aa/messages", {"body": {"contentType": "html", "content": "on it"}})])
         self.assertIn("Sent", self.reply(self.CLAUDE, item="platform › general"), "the item by its place, if one matches")
         self.assertEqual(self.posts[-1][0], "/teams/team-1/channels/19%3Ageneral/messages/t1/replies")
+
+    def test_a_sessions_lines_stay(self):
+        """#750: a session's multi-line reply reaches Teams with its line breaks."""
+        self.assertIn("Sent", self.reply(self.CLAUDE, text="Checked:\n1. the build\n2. the logs"))
+        self.assertEqual(self.posts[-1][1]["body"]["content"], "Checked:<br>1. the build<br>2. the logs")
 
     def two_match(self):
         twin = {**self.CHAT, "id": "19:b", "to": {"chat": "19:b"}}
@@ -872,7 +887,7 @@ class NewChat(unittest.TestCase):
         self.assertEqual((p1, chat["chatType"]), ("/chats", "oneOnOne"))
         self.assertEqual([m["user@odata.bind"] for m in chat["members"]],
                          ["https://graph.microsoft.com/v1.0/users('u-me')", "https://graph.microsoft.com/v1.0/users('u-pat')"])
-        self.assertEqual((p2, msg), ("/chats/19%3Anew/messages", {"body": {"contentType": "text", "content": "hi there"}}))
+        self.assertEqual((p2, msg), ("/chats/19%3Anew/messages", {"body": {"contentType": "html", "content": "hi there"}}))
 
     def test_no_chat_before_the_click(self):
         self.click = False
