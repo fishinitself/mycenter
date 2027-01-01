@@ -2,6 +2,7 @@
 import bisect
 import hashlib
 import json
+import math
 import os
 import re
 from collections import defaultdict
@@ -272,12 +273,18 @@ class Store(history.LogStore):
             self.db.executemany("INSERT OR REPLACE INTO links VALUES(?,?,?)",
                                 ((sid, at, json.dumps(tasks)) for sid, at, tasks in snapshots))
 
-    def _read(self, sid):
+    def _read(self, sid, start=None, end=None):
+        """ACT-14 (#797): with a range, only the logs with an event in it or on both sides of it, each whole (a span is
+        paired inside its log, so a log read whole pairs as in an unbounded read); the rest never leave SQLite."""
         where = " WHERE sid=?" if sid else ""
         args = (sid,) if sid else ()
         links = defaultdict(list)
         for row in self.db.execute("SELECT * FROM links" + where + " ORDER BY at", args):
             links[row["sid"]].append((row["at"], json.loads(row["tasks"])))
+        if start is not None or end is not None:
+            where += (" AND " if where else " WHERE ") + """path IN (SELECT path FROM events WHERE at IS NOT NULL
+                GROUP BY path HAVING max(at) >= ? AND min(at) < ?)"""
+            args += (-math.inf if start is None else start, math.inf if end is None else end)
         # A rollout can exist at its original and archived locations. Read one copy per session.
         sql = """WITH copies AS (
             SELECT agent,sid,path,row_number() OVER (
@@ -296,7 +303,7 @@ class Store(history.LogStore):
 
     def events(self, start=None, end=None, sid=None, task=None):
         """UTC epoch seconds, half-open range. Undated gaps appear in unbounded reads."""
-        links, rows = self._read(sid)
+        links, rows = self._read(sid, start, end)
         out = []
         for row in rows:
             at = row["at"]
@@ -308,7 +315,7 @@ class Store(history.LogStore):
 
     def intervals(self, start=None, end=None, sid=None, task=None):
         """Pair boundaries in source order before clipping or filtering by task."""
-        links, rows = self._read(sid)
+        links, rows = self._read(sid, start, end)
         out = []
         for event, stop, kind in spans(rows):
             at = event["at"]

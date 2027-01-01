@@ -2208,6 +2208,11 @@ ACT-13. **Retention** (#559).
 - A longer term re-reads the available logs once.
 - `0` keeps no journal: the file is erased and link changes are not stored.
 
+ACT-14. **A range reads only its logs** (#797).
+
+- A read of the journal for a range takes from SQLite only the logs with an event in it or on both sides of it, each whole, so spans pair as in an unbounded read.
+- It gives what an unbounded read gives inside the range; a test checks it on 100 000 events over 90 days.
+
 ## Summary
 
 The Summary answers two questions about a day or a week, from the Activity Log: how I worked with my agents and how
