@@ -58,8 +58,12 @@ def _epoch(ts):
 def activity():
     """(the live sessions' directories, {a session's directory: when it was last active}) for the housekeeping."""
     live = [(s.get("entry") or {}).get("cwd") for s in agents.live_sessions(base.INDEX)]
-    with base.INDEX.lock:
-        last = {e.cwd: _epoch(e.last_ts) for e in base.INDEX.entries.values() if e.cwd and e.last_ts}
+    last = {}
+    with base.INDEX.lock:  # ARCH-22 (#806): a folder's last activity is its latest session's, whatever the order
+        for e in base.INDEX.entries.values():
+            t = _epoch(e.last_ts) if e.cwd and e.last_ts else None
+            if t and t > (last.get(e.cwd) or 0):
+                last[e.cwd] = t
     return live, last
 
 

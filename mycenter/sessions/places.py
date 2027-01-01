@@ -113,10 +113,13 @@ def check(place):
     pushed, and the place's own files outside them (a session's .claude folder aside)."""
     lost = []
     for r in repos_in(place):
-        rc, out, _ = _git(r, "status", "--porcelain")
-        changes = len([x for x in out.splitlines() if x.strip()]) if rc == 0 else 0
-        rc, out, _ = _git(r, "log", "--oneline", "HEAD", "--not", "--remotes")
-        commits = len([x for x in out.splitlines() if x.strip()]) if rc == 0 else 0
+        rc, out, err = _git(r, "status", "--porcelain")
+        rc2, out2, err2 = _git(r, "log", "--oneline", "HEAD", "--not", "--remotes")
+        if rc != 0 or rc2 != 0:  # ARCH-22 (#806): git could not say: as much to lose as can be, never nothing
+            lost.append({"repo": os.path.basename(r), "unknown": ((err if rc else err2) or "git failed").strip()[:200]})
+            continue
+        changes = len([x for x in out.splitlines() if x.strip()])
+        commits = len([x for x in out2.splitlines() if x.strip()])
         if changes or commits:
             lost.append({"repo": os.path.basename(r), "changes": changes, "commits": commits})
     if not is_legacy(place):
@@ -146,6 +149,8 @@ def remove(place, live_cwds, confirm=False):
         if main and os.path.realpath(main) != os.path.realpath(r):
             _git(main, "worktree", "remove", "--force", r)
     shutil.rmtree(place, ignore_errors=True)
+    if os.path.exists(place):  # ARCH-22 (#806): removed only when it is gone; it stays the board's to try again
+        raise UserError("place_not_removed", path=place)
     actions.update_state(lambda st: (st.get("places") or {}).pop(reg[place], None))
     return {"removed": place}
 
@@ -215,7 +220,14 @@ def housekeep(days, live_cwds, sessions_last, now=None):
         if lost:
             out["kept"].append({"name": p.get("name") or os.path.basename(path), "path": path, "lost": lost})
             continue
-        remove(path, live_cwds)
+        try:
+            r = remove(path, live_cwds)
+        except Exception as e:  # ARCH-22 (#806): not removed (busy now, or the disk refused): kept, with why
+            out["kept"].append({"name": p.get("name") or os.path.basename(path), "path": path, "lost": [{"error": str(e)[:200]}]})
+            continue
+        if "removed" not in r:  # something to lose turned up since idle() looked
+            out["kept"].append({"name": p.get("name") or os.path.basename(path), "path": path, "lost": r.get("lost") or []})
+            continue
         rec = {"name": p.get("name") or os.path.basename(path), "path": path, "key": p.get("key"), "at": now, "why": f"nobody worked in it for {days} days"}
         actions.update_state(lambda st, rec=rec: st.__setitem__("places_removed", ([rec] + (st.get("places_removed") or []))[:50]))
         out["removed"].append(rec["name"])

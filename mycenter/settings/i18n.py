@@ -24,6 +24,8 @@ MSG = {
     "not_a_repo": {"ru": "это не git-репозиторий: {path}", "en": "not a git repository: {path}", "id": "bukan repositori git: {path}", "el": "δεν είναι αποθετήριο git: {path}"},
     "no_place": {"ru": "это не место, сделанное доской: {path}", "en": "not a place the board made: {path}",
                  "id": "bukan tempat yang dibuat papan: {path}", "el": "δεν είναι χώρος που έφτιαξε ο πίνακας: {path}"},
+    "place_not_removed": {"ru": "не удалось удалить место, оно осталось: {path}", "en": "the place could not be removed and is still there: {path}",
+                          "id": "tempat tidak bisa dihapus dan masih ada: {path}", "el": "ο χώρος δεν αφαιρέθηκε και είναι ακόμα εκεί: {path}"},
     "place_busy": {"ru": "в этом месте работает живая сессия: сначала закрой её ({path})", "en": "a live session works in this place: close it first ({path})",
                    "id": "sesi aktif bekerja di tempat ini: tutup dulu ({path})", "el": "μια ζωντανή συνεδρία δουλεύει σε αυτόν τον χώρο: κλείστε την πρώτα ({path})"},
     "no_dir": {"ru": "нет такого каталога: {path}", "en": "no such directory: {path}",

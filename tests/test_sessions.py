@@ -706,6 +706,54 @@ class Housekeeping(_PlacesBase):
         from mycenter.sessions import actions as acts
         self.assertEqual(acts.load_state()["places_removed"][0]["name"], "OLD-1")  # kept in the history
 
+    def test_git_that_cannot_say_keeps_the_place(self):
+        """ARCH-22 (#806): git status or git log failing (a broken repository, a lock, code 128) is not a clean
+        working copy: the place stays, with why, and removing it asks the user first."""
+        repo = self.repo("svc")
+        old = self.aged("GIT-1", 10, repo)
+        real = self.p._git
+        for failing in ("status", "log"):
+            broken = lambda cwd, *a, failing=failing: (128, "", "fatal: not a git repository") if a and a[0] == failing else real(cwd, *a)
+            with mock.patch.object(self.p, "_git", broken):
+                lost = self.p.check(old)
+                self.assertEqual([x.get("unknown") for x in lost], ["fatal: not a git repository"], failing)
+                r = self.p.housekeep(7, [], {})
+                self.assertEqual((r["removed"], [k["name"] for k in r["kept"]]), ([], ["GIT-1"]), failing)
+                self.assertIn("lost", self.p.remove(old, []))
+            self.assertTrue(os.path.isdir(old), failing)
+
+    def test_a_place_not_gone_is_not_reported_gone(self):
+        """ARCH-22 (#806): the disk refused the removal: the place stays registered, is kept with why, and nothing in
+        the history says it was removed."""
+        from mycenter.settings.i18n import UserError
+        from mycenter.sessions import actions as acts
+        old = self.aged("STUCK-1", 10)
+        with mock.patch("shutil.rmtree"):
+            with self.assertRaises(UserError):
+                self.p.remove(old, [])
+            r = self.p.housekeep(7, [], {})
+        self.assertEqual((r["removed"], [k["name"] for k in r["kept"]]), ([], ["STUCK-1"]))
+        self.assertIn(os.path.realpath(old), {os.path.realpath(x) for x in self.p.registry()})
+        self.assertFalse(acts.load_state().get("places_removed"))
+        # something to lose turned up between the look and the removal: kept, never in the history as removed
+        with mock.patch.object(self.p, "remove", return_value={"lost": [{"repo": "svc", "changes": 1, "commits": 0}]}):
+            r = self.p.housekeep(7, [], {})
+        self.assertEqual((r["removed"], r["kept"][0]["lost"][0]["changes"]), ([], 1))
+        self.assertFalse(acts.load_state().get("places_removed"))
+
+    def test_a_folders_last_activity_is_its_latest_sessions(self):
+        """ARCH-22 (#806): two sessions in one folder: the later one's time, whatever order the index holds them in."""
+        from mycenter.board import watch, base
+        from mycenter.sessions import core
+        for order in ((1, 2), (2, 1)):
+            es = {}
+            for n in order:
+                e = core.Entry(id=f"s{n}", path=f"/{n}.jsonl")
+                e.cwd, e.last_ts = "/w/place", ("2026-12-31T10:00:00Z" if n == 1 else "2026-01-01T10:00:00Z")
+                es[e.id] = e
+            with mock.patch.dict(base.INDEX.entries, es, clear=True), mock.patch.object(watch.agents, "live_sessions", return_value=[]):
+                self.assertEqual(watch.activity()[1]["/w/place"], watch._epoch("2026-12-31T10:00:00Z"), order)
+
     def test_off(self):
         old = self.aged("OLD-2", 30)
         self.assertEqual(self.p.housekeep(0, [], {}), {"removed": [], "kept": []})

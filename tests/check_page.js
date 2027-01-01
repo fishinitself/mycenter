@@ -779,7 +779,7 @@ if (unknown.length) { console.error("Settings fields with no entry in mycenter/s
     // S-19: after a session's name in the switch-on bar
     "powerOnWaiting", "powerOnGone", "powerOnApp", "powerOnErr", "powerOnFailed",
     // RAD-19: after a source's name in the ↻'s tip
-  "plFiles", "wsExNoBranch",
+  "plFiles", "plError", "wsExNoBranch",
   "ago", "appNeeds", "builds", "byDefault", "calAnswer", "calNow", "calOrg", "ccCtxCheck", "ccCtxErr", "ccCtxField",
   "ccCtxItem", "ccCtxTab", "ccFixCheck", "ccFixErr", "cmHasOwn", "cmMention", "cmOwnPr", "cmOwnTask", "d", "errors",
   "ev_approved", "ev_approved_me", "ev_category", "ev_changes", "ev_changes_me", "ev_ci_failed", "ev_ci_success", "ev_comments", "ev_commits",
