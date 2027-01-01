@@ -252,6 +252,15 @@ class Where(Base):
                            ttys=[(7, "/dev/ttys007", "/home", NOW - 30, "codex -C /w/x"), (8, "/dev/ttys008", "/home", NOW - 900, "codex resume t2")])
         self.assertEqual({s["entry"]["id"]: s["tty"] for s in got}, {"t1": "/dev/ttys007", "t2": "/dev/ttys008"})
 
+    def test_a_named_terminal_is_never_taken_by_folder(self):
+        """CX-6a (#789): a newer thread of the folder whose terminal is gone does not take the terminal that runs
+        `codex resume <old>`: the old one keeps it, the new one has none (an ended command line session goes)."""
+        ps = [self.write(t, []) for t in ("new", "old")]
+        got, _ = self.live([thread("new", ps[0], origin="codex-tui", cwd="/w/x", updated=NOW - 10),
+                            thread("old", ps[1], origin="codex-tui", cwd="/w/x", updated=NOW - 3000)],
+                           ttys=[(1, "/dev/ttys001", "/w/x", NOW - 60, "codex resume old")])
+        self.assertEqual({s["entry"]["id"]: s["tty"] for s in got}, {"old": "/dev/ttys001"})
+
     def test_the_window_for_app_threads(self):
         """CX-6: the app's threads are asked for since live_hours ago."""
         _, th = self.live([], hours=3)

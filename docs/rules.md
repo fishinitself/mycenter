@@ -1398,6 +1398,11 @@ CX-6. A command line session is on the board while its terminal runs `codex` in 
 
 - A thread of the desktop app is on the board while it works and for `codex.live_hours` (8) hours after its last turn; going to it opens it in the app (`codex://threads/<id>`).
 
+CX-6a. **A terminal that names its thread is that thread's** (#789).
+
+- A terminal running `codex resume <id>` goes to that thread before any thread looks for one by its folder.
+- A newer thread of the same folder whose own terminal is gone never takes it: the resumed session keeps its card and its tab, and Close types into its own terminal.
+
 CX-7. The board offers for a Codex session what Codex can do (AG-3): go to it, give it a text, start and resume sessions, a fork in a terminal, rename and close (CX-21), and its color: Codex has none, so the board keeps it (#438): the card's menu sets it, its card, its closed card and its terminal tab show it, and until one is chosen it is the one from its id (S-3), the same on the page and the server.
 
 - No model or compact (its new sessions' are in Settings, AG-9), and asking for one of them says Codex cannot do it from the board.
