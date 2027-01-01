@@ -694,6 +694,7 @@ SRC-1. A source is a plugin: a connection and the object sources on top of it.
 
 - Adding one does not change the common code.
 - A plugin uses the standard library only and registers itself.
+- A repository is one on one server (#816): two GitLab or Gitea servers with a project of the same path are two repositories, for clones and hand-overs alike; a pull request's key names its server when more than one of its kind is set up (one: the key as before).
 
 SRC-2. A connection only connects (settings, credentials, test, calls).
 
