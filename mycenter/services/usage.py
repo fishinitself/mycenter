@@ -49,7 +49,7 @@ def summary(now=None):
                     else:
                         recs.append(r)
         except OSError:
-            pass
+            old = 0  # ARCH-22 (#804): a log not read whole is never rewritten from the part that was
         if old:
             with config.private_open(path() + ".tmp", encoding="utf-8") as f:
                 f.writelines(json.dumps(r) + "\n" for r in recs)

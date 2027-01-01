@@ -35,27 +35,25 @@ def settings(cfg=None):
 
 
 def _load():
+    """ARCH-22 (#804): loaded once it was read; a read that failed is tried again, and what came in meanwhile stays."""
     if _state["loaded"]:
         return
+    got = config.load_json(PATH)
+    if isinstance(got, config.Unread):
+        return
     _state["loaded"] = True
-    try:
-        with config.read_open(PATH) as f:
-            got = json.load(f)
-        if isinstance(got, dict):
-            _cache.update({k: v for k, v in (got.get("last") or {}).items() if isinstance(v, dict)})
-            _feed.extend(x for x in got.get("feed") or [] if isinstance(x, dict))
-    except (OSError, ValueError):
-        pass
+    _cache.update({k: v for k, v in (got.get("last") or {}).items() if isinstance(v, dict) and k not in _cache})
+    _feed[:0] = [x for x in got.get("feed") or [] if isinstance(x, dict)]
 
 
 def _save():
+    _load()
+    if not _state["loaded"]:  # ARCH-22: the history on disk was never read: not written over
+        return
     now = time.time()
     keep = {k: v for k, v in _cache.items() if now - (v.get("at") or 0) < KEEP}
     _feed[:] = [x for x in _feed if now - (x.get("at") or 0) < FEED_DAYS * 86400][-FEED_MAX:]
-    tmp = PATH + ".tmp"
-    with config.private_open(tmp) as f:
-        json.dump({"last": keep, "feed": _feed}, f, ensure_ascii=False)
-    os.replace(tmp, PATH)
+    config.save_json(PATH, {"last": keep, "feed": _feed}, ensure_ascii=False)
 
 
 def sig_of(e):

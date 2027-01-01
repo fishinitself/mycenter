@@ -4,7 +4,7 @@ one for a week; radar.suggest false switches them off. A proposal that is a chan
 change of its own in the history (CFG-20), rebuilt from the config of that moment; the rest goes to Claude.
 
 What it counts is kept in suggest.json from this change on: a signal over days shows only after those days."""
-import hashlib, json, os, threading, time
+import hashlib, os, threading, time
 
 from mycenter.settings import config
 
@@ -21,19 +21,11 @@ TTL = 60
 
 
 def _load():
-    try:
-        with config.read_open(PATH) as f:
-            st = json.load(f)
-        return st if isinstance(st, dict) else {}
-    except (OSError, ValueError):
-        return {}
+    return config.load_json(PATH)  # ARCH-22
 
 
 def _save(st):
-    tmp = PATH + ".tmp"
-    with config.private_open(tmp) as f:
-        json.dump(st, f)
-    os.replace(tmp, PATH)
+    config.save_json(PATH, st)
 
 
 def _update(fn):

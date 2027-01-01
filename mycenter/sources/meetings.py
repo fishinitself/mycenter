@@ -3,7 +3,7 @@ a join link for each, invitations without my answer. A meeting in two calendars 
 Config "calendar": {"interval": 300, "workday": ["09:00", "18:00"], "remind_minutes": 10, "join_patterns": [...]}.
 Times stay in UTC here; the page shows them in local time.
 """
-import datetime as dt, json, os, re, sys, threading, time
+import datetime as dt, os, re, sys, threading, time
 
 from ..rules import attention
 from ..settings import config as cfgmod
@@ -21,22 +21,19 @@ _said = {"line": None}  # the last read summary written to the log (written agai
 
 
 def _saved():
-    try:
-        with cfgmod.read_open(STATE_PATH) as f:
-            v = json.load(f).get("by_src")
-        return v if isinstance(v, dict) else {}
-    except (OSError, ValueError, AttributeError):
-        return {}
+    """ARCH-22: the calendars read before; Unread when the file cannot be read now."""
+    d = cfgmod.load_json(STATE_PATH)
+    v = d.get("by_src")
+    return cfgmod.Unread() if isinstance(d, cfgmod.Unread) else v if isinstance(v, dict) else {}
 
 
 def _keep(by_src, ok):
-    """Write the calendars that were read now (ok) over the saved ones."""
+    """Write the calendars that were read now (ok) over the saved ones; never over a file that could not be read."""
+    saved = _saved()
+    if isinstance(saved, cfgmod.Unread):
+        return
     try:
-        st = {**_saved(), **{k: v for k, v in by_src.items() if k in ok}}
-        tmp = STATE_PATH + ".tmp"
-        with cfgmod.private_open(tmp) as f:
-            json.dump({"by_src": st, "ts": time.time()}, f)
-        os.replace(tmp, STATE_PATH)
+        cfgmod.save_json(STATE_PATH, {"by_src": {**saved, **{k: v for k, v in by_src.items() if k in ok}}, "ts": time.time()})
     except OSError:
         pass
 

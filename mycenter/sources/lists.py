@@ -29,7 +29,7 @@ What the lists found last time is kept in <data>/lists.json, so a restart brings
 The sources a list can read are one registry (REGISTRY, SRC-13): the tools' schema, the query writer and Settings → Lists
 take them from it; tests/test_source_matrix.py holds every source kind of the config to it.
 """
-import json, os, re, threading, time
+import os, re, threading, time
 
 from ..rules import attention, patterns
 from . import events, feed, types
@@ -765,18 +765,11 @@ def slug(name):
 # ---------------------------------------------------------------- news
 
 def _load():
-    try:
-        with cfgmod.read_open(STATE_PATH) as f:
-            return json.load(f)
-    except (OSError, ValueError):
-        return {}
+    return cfgmod.load_json(STATE_PATH)  # ARCH-22
 
 
 def _save(st):
-    tmp = STATE_PATH + ".tmp"
-    with cfgmod.private_open(tmp) as f:
-        json.dump(st, f)
-    os.replace(tmp, STATE_PATH)
+    cfgmod.save_json(STATE_PATH, st)
 
 
 def _ts(iso):
