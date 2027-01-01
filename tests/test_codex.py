@@ -252,6 +252,27 @@ class Where(Base):
                            ttys=[(7, "/dev/ttys007", "/home", NOW - 30, "codex -C /w/x"), (8, "/dev/ttys008", "/home", NOW - 900, "codex resume t2")])
         self.assertEqual({s["entry"]["id"]: s["tty"] for s in got}, {"t1": "/dev/ttys007", "t2": "/dev/ttys008"})
 
+    def test_a_fork_is_the_new_threads_not_its_parents(self):
+        """CX-6a (#812): `codex fork parent` runs a new thread: the id on its command line is the parent's. The child
+        gets the terminal; the parent, its own terminal gone, never takes it (and Close never types into it)."""
+        ps = [self.write(t, []) for t in ("child", "parent")]
+        got, _ = self.live([thread("child", ps[0], origin="codex-tui", cwd="/w/x", updated=NOW - 10, status={"type": "active"}),
+                            thread("parent", ps[1], origin="codex-tui", cwd="/w/x", updated=NOW - 20, status={"type": "active"})],
+                           ttys=[(1, "/dev/ttys001", "/w/x", NOW - 60, "codex fork parent")])
+        self.assertEqual({s["entry"]["id"]: s["tty"] for s in got}.get("child"), "/dev/ttys001")
+        self.assertNotEqual({s["entry"]["id"]: s["tty"] for s in got}.get("parent"), "/dev/ttys001")
+        got, _ = self.live([thread("parent", ps[1], origin="codex-tui", cwd="/w/x", updated=NOW - 20, status={"type": "active"})],
+                           ttys=[(1, "/dev/ttys001", "/w/x", NOW - 60, "codex fork parent")])
+        self.assertEqual([s["tty"] for s in got if s["entry"]["id"] == "parent"], [None])
+
+    def test_a_resumed_thread_not_listed_keeps_its_terminal(self):
+        """CX-6a (#812): `codex resume absent`, the thread not in the list (cut at its newest, or gone): its terminal is
+        still that thread's; a thread of the same folder never takes it by folder."""
+        p = self.write("other", [])
+        got, _ = self.live([thread("other", p, origin="codex-tui", cwd="/w/x", updated=NOW - 10, status={"type": "active"})],
+                           ttys=[(1, "/dev/ttys001", "/w/x", NOW - 60, "codex resume absent")])
+        self.assertEqual([s["tty"] for s in got if s["entry"]["id"] == "other"], [None])
+
     def test_a_named_terminal_is_never_taken_by_folder(self):
         """CX-6a (#789): a newer thread of the folder whose terminal is gone does not take the terminal that runs
         `codex resume <old>`: the old one keeps it, the new one has none (an ended command line session goes)."""
