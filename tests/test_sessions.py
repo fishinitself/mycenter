@@ -1625,6 +1625,36 @@ class Assignments(unittest.TestCase):
             self.assertTrue(close.called)
         actions.update_state(lambda st: st.pop("power_off", None))
 
+    def test_close_all_acts_only_on_what_is_known_now(self):
+        """ARCH-22 (#814): Close all closes a session only on today's facts: not on a status its agent last gave (stale:
+        Codex stopped answering; idle then may be working now), not while a task is still going to it (the outbox),
+        and a session missing from a blind agent's list is not crossed off as gone."""
+        from mycenter.board import power
+        from mycenter import agents
+        self.fresh()
+        s = {"tty": "/dev/ttys4", "status": "idle", "entry": {"id": "z"}, "bg": [], "agent": "codex"}
+        actions.update_state(lambda st: st.update(power_off={"closing": ["z"]}))
+        with mock.patch.object(power, "_close", return_value="ok") as close:
+            power.power_tick({"z": {**s, "stale": True}})
+            self.assertFalse(close.called, "stale")
+            actions.update_state(lambda st: st.update(outbox={"o1": {"id": "o1", "sid": "z", "text": "Go"}}))
+            power.power_tick({"z": s})
+            self.assertFalse(close.called, "a send still going")
+            actions.update_state(lambda st: st.pop("outbox"))
+            power.power_tick({"z": s})
+            self.assertTrue(close.called)
+        from mycenter.sessions import core
+        e = core.Entry(id="y", path="/y.jsonl")
+        e.agent = "codex"
+        actions.update_state(lambda st: st.update(power_off={"closing": ["y"]}))
+        with mock.patch.dict(power.base.INDEX.entries, {"y": e}), mock.patch.object(agents, "blind", return_value=frozenset({"codex"})):
+            power.power_tick({})
+        self.assertEqual(actions.load_state()["power_off"]["closing"], ["y"], "blind: not known to be gone")
+        with mock.patch.dict(power.base.INDEX.entries, {"y": e}), mock.patch.object(agents, "blind", return_value=frozenset()):
+            power.power_tick({})
+        self.assertEqual(actions.load_state()["power_off"]["closing"], [], "its agent answered: gone")
+        actions.update_state(lambda st: st.pop("power_off", None))
+
     def dead_board(self):
         """ASG-17: a lease's holder as a board that was stopped: another run, in a process that is gone."""
         p = subprocess.Popen([sys.executable, "-c", "pass"])

@@ -55,16 +55,22 @@ def power_tick(live):
             return
         done, cut = [], {}
         wait_procs = po.get("procs", "wait") == "wait"
+        blind = agents.blind()
         for sid in po["closing"]:
             s = live.get(sid)
             if not s:
+                if (getattr(base.INDEX.entries.get(sid), "agent", None) or "claude") in blind:
+                    continue  # ARCH-22 (#814): its agent did not answer: missing from its list is not gone
                 done.append(sid)
                 continue
+            if s.get("stale"):
+                continue  # ARCH-22, AG-10 (#814): a status its agent last gave, not now's: idle then may be working now
             if s.get("status") == "shell" and wait_procs:
                 continue  # S-19a (#599): its background shells still run: it closes when they end
             st = actions.load_state()  # ASG-19: read for each session just before closing it (closing one takes a while)
             # ASG-14, ASG-19: work still to do: a task queued, being typed, or typed whose prompt its log does not show yet
-            busy = assignments.queued(st, sid) or sid in (st.get("typing") or {}) or assignments.unseen(st, sid, s.get("entry"))
+            busy = assignments.queued(st, sid) or sid in (st.get("typing") or {}) or assignments.unseen(st, sid, s.get("entry")) \
+                or any(o.get("sid") == sid for o in (st.get("outbox") or {}).values())  # (#814) a send still going
             if s.get("status") in ("idle", "shell") and not busy:
                 what = core.waits_on(s)  # a wake-up not come, or shells stopped on the user's word
                 if _close(s).startswith("ok"):
