@@ -2663,6 +2663,10 @@ try {
         !document.querySelector("#sumPage .sum-empty"), !$("sumPage").textContent.includes(t("loading")));
       later.splice(0).forEach(f => f()); await first;
       out.push($("sumPage").dataset.state === "ready", $("sumPage").getAttribute("aria-busy") === "false", !document.querySelector("#sumPage .sum-skel"));
+      // SUM-2 (#785): the lede is one sentence worded whole (a template of the language), then the wait, never pieces glued
+      const lt = document.querySelector("#sumPage .sum-lede").textContent;
+      out.push(lt.startsWith(t("sumLede", "§").split("§")[0]) && lt.includes("(×") && lt.endsWith(".") && !/\{\d\}/.test(lt) &&
+        lt.split(". ").length === (lt.includes(" " + t("sumLedeWait", "§").split("§")[0]) ? 2 : 1));
       // the switch: Day asked first and answers last; Week asked after it answers first
       const lede = document.querySelector("#sumPage .sum-lede");
       const d = openSummary("day", new Date()); await wait(20);
@@ -2676,7 +2680,7 @@ try {
     } catch (x) { out.push("ERR " + x.message); } finally { api = a0; $("dSummary").close(); }
     return out.join();
   })()`, "the Summary loading");
-  if (sumLoad !== Array(17).fill(true).join()) errors.push("the Summary loading (SUM-5a, #762): " + sumLoad);
+  if (sumLoad !== Array(18).fill(true).join()) errors.push("the Summary loading (SUM-5a, #762, SUM-2 #785): " + sumLoad);
   // AG-10 (#766): a session its agent did not answer about is the last known state: dimmed, and its card says so,
   // folded (a Board row) and open alike
   const staleCard = await ev(`(() => {

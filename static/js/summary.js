@@ -163,8 +163,9 @@ function sumDraw(b, d) {
   const S = sumTotals(days), worst = sumWorst(days), hours = sumHours(days), scale = sumScale(days, hours, SUM.mode === "day");
   const at = worst && new Date((worst.d.start + worst.j * 600) * 1000), hh = x => String(x.getHours()).padStart(2, "0") + ":" + String(x.getMinutes()).padStart(2, "0");
   const when = worst && (SUM.mode === "week" ? sumFmtDay(worst.d.date, {weekday: "long"}) + ", " : "") + hh(at) + "–" + hh(new Date(at.getTime() + 2 * 3600e3));
-  const lede = el("p", {class: "sum-lede"}, t("sumLede", sumDur(S.agent), sumNum(S.lever, 1, true), sumDur(S.you)), " ",
-    S.alone >= 60 ? t("sumLedeAlone", sumDur(S.alone)) + " " : "", t("sumLedePar", sumNum(S.parallel, 1, true)), when ? " " + t("sumLedeWait", when) : "");
+  // SUM-2: one sentence, worded whole in each language (no pieces glued together); the time without me only when there is some
+  const lede = el("p", {class: "sum-lede"}, t(S.alone >= 60 ? "sumLede" : "sumLedeShort", sumDur(S.agent), sumNum(S.lever, 1, true),
+    sumDur(S.you), sumDur(S.alone), sumNum(S.parallel, 1, true)), when ? " " + t("sumLedeWait", when) : "");
   const pd = SUM.prev && SUM.prev.days.filter(Boolean), P = pd && pd.length ? sumTotals(pd) : null, was = k => P ? P[k] : null;
   const figs = el("div", {class: "sum-figs"},
     sumFig("×" + sumNum(S.lever, 1, true), "", "ag", t("sumLever"), t("sumLeverSub", sumDur(S.agent), sumDur(S.you)), null,
