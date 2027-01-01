@@ -4,9 +4,10 @@ import {CFG, setCfg} from "./cfg.js";
 import {$, COLORS, api, chipMenu, el, every, gi, icon, prLabel, sesName, taskId, toast} from "./util.js";
 import {PROPS, applyProps, askInApp, collapseAll, goTo, opApi, openLabels, openProps, openSession, openingMsg, queued} from "./sessions.js";
 import {cloneGo, hhmm, isCmd, loadCal, loadFeeds, loadMail, loadPrs, objectOf, renderPrs, teamsWrite} from "./inbox.js";
-import {NODES, SEARCH, applySections, checkSources, fitViewSw, loadArchive, paceLoop, paintViewBtns, pickView, qWords,
-  redraw, refresh, runSearch, setQBack, setSide, viewMenu} from "./board.js";
+import {NODES, applySections, checkSources, fitViewSw, loadArchive, paceLoop, paintViewBtns, pickView, redraw, refresh,
+  runSearch, setQBack, setSide, viewMenu} from "./board.js";
 import {FRONT, LAST, setFront} from "./page.js";
+import {SEARCH, qHit, qWords} from "./query.js";
 
 // dialogs
 function wireClose() { document.querySelectorAll("[data-close]").forEach(b => b.onclick = () => b.closest("dialog").close()); }
@@ -366,6 +367,36 @@ function wirePress() {
 }
 const released = async () => { while (PRESSED && Date.now() - PRESSED < 1500) await new Promise(r => setTimeout(r, 30)); };
 
+let TASKS_Q = null;  // loaded on the first search
+async function searchTasks() {
+  const w = qWords(), box = $("lTasksQ");
+  if (!w.length) { $("tasksQ").style.display = "none"; SEARCH.tasks = 0; return; }
+  // PANE-11 (#611): only an answer is kept (2 min); a failure is not, so the next search asks again
+  let tasks = TASKS_Q;
+  if (!tasks) { try { tasks = TASKS_Q = await api("/api/tasks"); setTimeout(() => TASKS_Q = null, 120e3); } catch (_) { tasks = null; } }
+  if (qWords().join(" ") !== w.join(" ")) return;  // the search changed while the tasks loaded: that later call draws
+  if (!tasks) {
+    SEARCH.tasks = 0; $("nTasksQ").textContent = "0"; $("tasksQ").style.display = "";
+    return box.replaceChildren(el("div", {class: "meta tasks-failed", text: t("tasksLoadFailed")}));
+  }
+  const seen = new Set(), found = [];
+  for (const g of tasks.groups) for (const i of g.issues) {
+    const how = qHit(i.key + " " + (i.url || ""), i.summary + " " + i.status + " " + i.sessions.map(x => x.name).join(" "));
+    if (!seen.has(taskId(i)) && how) { seen.add(taskId(i)); found.push({...i, _g: g, _how: how}); }
+  }
+  found.sort((a, b) => b._how - a._how);
+  const v = $("q").value.trim();
+  const isKey = /^[A-Za-z][A-Za-z0-9]+-\d+$/.test(v) && !found.some(i => i.key === v.toUpperCase());
+  const rows = found.slice(0, 15).map(taskRow);
+  if (isKey) rows.unshift(el("div", {class: "pk-row", tabindex: 0, onclick: () => openCreate(v.toUpperCase())},
+    el("span", {class: "pk-st"}), el("b", {class: "pk-key", text: v.toUpperCase()}), el("span", {class: "pk-sum meta", text: t("keyOpenTip")}),
+    el("span", {class: "pk-act"}, el("button", {text: t("create")}))));
+  if (found.length > 15) rows.push(el("div", {class: "meta", text: t("moreFound", found.length - 15)}));
+  SEARCH.tasks = found.length + (isKey ? 1 : 0);
+  $("nTasksQ").textContent = SEARCH.tasks;
+  $("tasksQ").style.display = rows.length ? "" : "none";
+  box.replaceChildren(...rows);
+}
 // G58 (#735): what this script does once at the page's start, called by main.js once every module has run
 function startDialogs() {
   wireClose(); wireSearchKeys(); wireHeader(); wirePress();
@@ -459,4 +490,4 @@ function startDialogs() {
   every(loadArchive, 60000);  // SPD-6 (paceLoop: once the modules have run, above)
 }
 export {applyTheme, handOver, homeShort, loadProjects, openClose, openCreate, openPicker, paintAgentSw, renderPower,
-  searchDone, startDialogs, taskRow, themeDoc, themePreview};
+  searchDone, searchTasks, startDialogs, taskRow, themeDoc, themePreview};

@@ -4,15 +4,15 @@ import Notifications from "./state/notifications.js";
 import Radar from "./state/radar.js";
 import {AGENT_NAMES, LANG, agentWords, t} from "./i18n.js";
 import {CFG, CFGPROB, CFGVER, setCfgNews, setCfgProb, setCfgVer} from "./cfg.js";
-import {$, CHIP_MENU, ago, api, boardVersion, chipMenu, el, every, gi, icon, keepMenu, prRef, recapFresh, sesName,
-  sesTitle, sinceOf, srcName, taskId, toast, tsSec, waitsForMe} from "./util.js";
+import {$, CHIP_MENU, ago, api, boardVersion, chipMenu, el, every, gi, icon, keepMenu, recapFresh, sesName, sesTitle,
+  sinceOf, srcName, toast, tsSec, waitsForMe} from "./util.js";
 import {TREE, keepTree, saveTree, setTree, treeSig} from "./chips.js";
-import {CHAINS, OPEN, OPS, RECAPS, cardHeights, cardResize, goTo, keepOpen, liveCard, meWhy, nowText, opNode,
-  opsCheck, opsPaint, saveOpen, setChains, setOpen, setRecaps} from "./sessions.js";
+import {OPEN, OPS, RECAPS, cardHeights, cardResize, goTo, keepOpen, liveCard, meWhy, nowText, opNode, opsCheck,
+  opsPaint, saveOpen, setOpen, setRecaps} from "./sessions.js";
 import {CMD, RS_ACTIONS, RS_FLIGHT, actionOf, askDone, feedAsk, handedMark, inboxNeeds, isCmd, loadCal, loadFeeds,
   loadMail, loadPrs, loadSuggest, mailAsk, ownersIndex, prAsk, prShort, renderInbox, renderRecaps, rowHanded} from "./inbox.js";
-import {taskRow} from "./dialogs.js";
-import {FRONT, LAST, VIEW, setFront, setLast, setLiveIds, setViewName} from "./page.js";
+import {CHAINS, FRONT, LAST, VIEW, setChains, setFront, setLast, setLiveIds, setViewName} from "./page.js";
+import {SEARCH, qFirst, qWords, searchMatch, sessHit} from "./query.js";
 // re-render a card only when its data changed, so animations and expanded "+N TC" stay put
 const NODES = new Map();
 function pickView(v) { setView(v === "map" && VIEW === "map" ? "board" : v); }  // CARD-21: the map's button again goes back to the Board
@@ -960,76 +960,6 @@ function frontPointer(c) {
   p.replaceChildren(gi(where === "up" ? "triU" : "triD"), " " + t("frontPtr", name ? name.firstChild.textContent : ""));
 }
 function wireFrontPointer() { addEventListener("scroll", () => requestAnimationFrame(() => frontPointer(document.querySelector("#lSess > .card.front"))), {passive: true}); }
-// ---- the global search: live sessions, Jira tasks (as in the Tasks window), the inbox and the archive ----
-const SEARCH = {sess: 0, tasks: 0, inbox: 0};
-// PANE-9: one rule of what a search finds, for every panel; the archive's own copy is mycenter/rules/find.py (a test
-// holds the two together). 0: not found; 1: by its words; 2: one of the thing's names is exactly the query
-function qExact(q) {
-  q = q.trim().toLowerCase();
-  if (/^[a-z][a-z0-9]+-\d+$/.test(q)) return new RegExp("(?<![a-z0-9])" + q + "(?!\\d)");
-  if (q.includes(" ")) return null;
-  const m = q.match(/github\.com\/[^/\s]+\/([^/\s]+)\/pull\/(\d+)/) || q.match(/\/repos\/([^/\s]+)\/pull-requests\/(\d+)/) || q.match(/\/([^/\s]+)\/-\/merge_requests\/(\d+)/) || q.match(/\/([^/\s]+)\/pulls\/(\d+)/) || q.match(/^(?:[\w.-]+\/)?([\w.-]+)[#!](\d+)$/);
-  return m ? new RegExp("(?<![\\w.-])" + m[1].replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?:#|!|/pull/|/pulls/|/pull-requests/|/-/merge_requests/)" + m[2] + "(?!\\d)") : null;
-}
-function qHit(names, rest, q = $("q").value) {
-  q = q.trim().toLowerCase();
-  if (!q) return 1;
-  names = names.toLowerCase();
-  const rx = qExact(q);
-  if (rx && rx.test(names)) return 2;
-  const hay = names + " " + (rest || "").toLowerCase();
-  return q.split(/\s+/).every(w => hay.includes(w)) || (rx && rx.test(hay)) ? 1 : 0;
-}
-// exact ones first, the order else kept
-const qFirst = (xs, hit) => xs.map(x => [hit(x), x]).filter(([h]) => h).sort((a, b) => b[0] - a[0]).map(([, x]) => x);
-const qWords = () => $("q").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-// #613: the whole text of the sessions and recaps (not in the poll) is searched by the server, once per query
-let MATCH = {q: "", live: new Set(), recaps: new Set()};
-async function searchMatch() {
-  const q = qWords().join(" ");
-  if (q === MATCH.q) return;
-  if (!q) { MATCH = {q, live: new Set(), recaps: new Set()}; return; }
-  try {
-    const r = await api("/api/match", {q});
-    if (qWords().join(" ") === q) MATCH = {q, live: new Set(r.live || []), recaps: new Set(r.recaps || [])};
-  } catch (_) {}
-}
-function sessHit(s) {
-  const e = s.entry, prs = [...(s.prs || []).map(p => prRef(p) + " " + p.url), ...(e.prs || []), ...(e.pr_links || []), ...((s.links || {}).prs || []).map(p => p.url || "")];
-  return (MATCH.q === qWords().join(" ") && MATCH.live.has(e.id) ? 1 : 0) || qHit([s.links?.repo, s.name, s.focus, e.title, e.ai_title, e.branch, ...(e.keys || []), ...(s.linked || []), ...prs, ...(s.waits || []).map(w => w[1].key)].filter(Boolean).join(" "),
-    [s.short, e.cwd, e.last_prompt, e.last_text, e.away, ...(s.prs || []).map(p => p.title), ...(s.waits || []).map(w => w[1].title)].filter(Boolean).join(" "));
-}
-let TASKS_Q = null;  // loaded on the first search
-async function searchTasks() {
-  const w = qWords(), box = $("lTasksQ");
-  if (!w.length) { $("tasksQ").style.display = "none"; SEARCH.tasks = 0; return; }
-  // PANE-11 (#611): only an answer is kept (2 min); a failure is not, so the next search asks again
-  let tasks = TASKS_Q;
-  if (!tasks) { try { tasks = TASKS_Q = await api("/api/tasks"); setTimeout(() => TASKS_Q = null, 120e3); } catch (_) { tasks = null; } }
-  if (qWords().join(" ") !== w.join(" ")) return;  // the search changed while the tasks loaded: that later call draws
-  if (!tasks) {
-    SEARCH.tasks = 0; $("nTasksQ").textContent = "0"; $("tasksQ").style.display = "";
-    return box.replaceChildren(el("div", {class: "meta tasks-failed", text: t("tasksLoadFailed")}));
-  }
-  const seen = new Set(), found = [];
-  for (const g of tasks.groups) for (const i of g.issues) {
-    const how = qHit(i.key + " " + (i.url || ""), i.summary + " " + i.status + " " + i.sessions.map(x => x.name).join(" "));
-    if (!seen.has(taskId(i)) && how) { seen.add(taskId(i)); found.push({...i, _g: g, _how: how}); }
-  }
-  found.sort((a, b) => b._how - a._how);
-  const v = $("q").value.trim();
-  const isKey = /^[A-Za-z][A-Za-z0-9]+-\d+$/.test(v) && !found.some(i => i.key === v.toUpperCase());
-  const rows = found.slice(0, 15).map(taskRow);
-  if (isKey) rows.unshift(el("div", {class: "pk-row", tabindex: 0, onclick: () => openKey(v.toUpperCase())},
-    el("span", {class: "pk-st"}), el("b", {class: "pk-key", text: v.toUpperCase()}), el("span", {class: "pk-sum meta", text: t("keyOpenTip")}),
-    el("span", {class: "pk-act"}, el("button", {text: t("create")}))));
-  if (found.length > 15) rows.push(el("div", {class: "meta", text: t("moreFound", found.length - 15)}));
-  SEARCH.tasks = found.length + (isKey ? 1 : 0);
-  $("nTasksQ").textContent = SEARCH.tasks;
-  $("tasksQ").style.display = rows.length ? "" : "none";
-  box.replaceChildren(...rows);
-}
-const openKey = key => UP.openCreate(key);
 let Q_BACK = "";  // PANE-9: the search that took the user somewhere: one click brings it back
 function setQBack(q) { Q_BACK = q; }
 function searchInfo() {
@@ -1043,7 +973,7 @@ function searchInfo() {
 async function runSearch() {
   await searchMatch();  // #613
   await redraw();
-  renderInbox(); await searchTasks(); searchInfo();
+  renderInbox(); await UP.searchTasks(); searchInfo();
 }
 let ARCH_READ = false;  // its cards are read (not only counted)
 let ARCH = [], ARCH_TOTAL = 0, ARCH_N = 100;
@@ -1110,7 +1040,6 @@ function startBoard() {
   applyLayout();
   verCheck(); every(verCheck, 15000);
 }
-export {ARCH, ARCH_READ, ARCH_TOTAL, MATCH, NODES, SEARCH, applySections, archiveMore, askFirst, checkSources, cutTo,
-  fitViewSw, loadArchive, paceKick, paceLoop, paintViewBtns, pickView, qHit, qWords, rebuild, redraw, refresh, resetPanels,
-  runSearch, sessHit, setArch, setPanelCount, setQBack, setSide, startBoard, updBanner, updGet, updRestart, viewMenu,
-  waitAsk};
+export {applySections, ARCH, ARCH_READ, ARCH_TOTAL, archiveMore, askFirst, checkSources, cutTo, fitViewSw,
+  loadArchive, NODES, paceKick, paceLoop, paintViewBtns, pickView, rebuild, redraw, refresh, resetPanels, runSearch,
+  setArch, setPanelCount, setQBack, setSide, startBoard, updBanner, updGet, updRestart, viewMenu, waitAsk};

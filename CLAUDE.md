@@ -125,8 +125,8 @@ around a test.
   unused). A subject the page shares goes into a state module under `static/js/state/`: its state private, its API
   the default export, frozen; no DOM, words, network, storage or timers in it; it imports only its siblings; one place
   hands it the server's field; it gets a row in check_page's `MODULE`. Only `util.js` calls the network. The base
-  (`cfg.js`, `page.js`, `commands.js`, `i18n.js`, `util.js`) imports no view; a view imports only views below it (order in
-  check_page's `LAYERS`) and asks one above through `commands.js` (`UP.<verb>`, wired in `main.js`) (ARCH-19). A browser
+  (`cfg.js`, `page.js`, `commands.js`, `i18n.js`, `util.js`, `query.js`) imports no view; a view imports only views below it (order in
+  check_page's `LAYERS`) and asks one above through `commands.js` (`UP.<verb>`, wired in `main.js`); no import cycle (ARCH-19). A browser
   test reaches the page's names through `tests/page_seam.mjs`.
 - **A page script declares, `main.js` starts (ARCH-17):** start-up work goes into the script's `start<Name>()`, called by
   `main.js`; wiring the page (listeners, observers, timers, DOM reads) goes in a named `wire…()` its start calls, never

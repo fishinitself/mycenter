@@ -3,36 +3,21 @@ import Assignments from "./state/assignments.js";
 import Radar from "./state/radar.js";
 import {LANG, t} from "./i18n.js";
 import {CFG, CFGPROB} from "./cfg.js";
-import {$, CHIP_MENU, COLORS, actToast, ago, api, assignWord, chipMenu, closeChipMenu, dotsBtn, el, every, gi,
-  holdFocus, icon, keepMenu, keyUrl, legendPick, menuRow, placeChipMenu, popMenu, prName, prRef, recapFresh, sesName,
-  sesTitle, srcName, toast, tsSec, waitsForMe} from "./util.js";
+import {$, CAT_COLOR, CHIP_MENU, COLORS, actToast, ago, api, assignWord, chipMenu, closeChipMenu, dotsBtn, el, every,
+  fD, gi, holdFocus, icon, keepMenu, keyUrl, legendPick, mD, mailWhen, menuRow, placeChipMenu, popMenu, prCatLabel,
+  prD, prName, prReason, prRef, recapFresh, sesName, sesTitle, srcName, toast, tsSec, waitsForMe,
+  whoList} from "./util.js";
 import {RECAPS, askInApp, goTo, inApp, opApi, openSession, openingMsg, recapMark, snoozeUntil, splitKey, splitPr} from "./sessions.js";
-import {MATCH, SEARCH, qHit, qWords, sessHit} from "./board.js";
 import {FRONT, LAST} from "./page.js";
+import {MATCH, SEARCH, qHit, qWords, sessHit} from "./query.js";
 
 // ---- pull requests ----
-function whoList(w) { return (w || []).join(", "); }
-function prReason(r) {
-  const k = "r_" + r.code;
-  if (r.code === "threads") return t(k, r.n, whoList(r.who));
-  if (r.code === "replied_ok") return t(k, whoList(r.who));  // PR-11
-  if (r.code === "tasks") return t(k, r.n);
-  if (r.code === "summary") return t(k, whoList(r.who), r.verdict);
-  if (r.code === "merge_check") return r.text;  // the platform's own words
-  if (r.code === "others_review") return (r.states || []).map(x => t("r_other_" + x.state, x.who)).join(", ");  // RAD-2: who else is on it
-  if ((r.code === "ci_failed" || r.code === "ci_running") && r.who) return t(k + "_req", whoList(r.who));
-  return t(k, whoList(r.who));
-}
 function prEvent(e, role) {  // role: a PR I review names its column as reviews do ("✔ I approved")
   if (e.code === "ev_category") return t("ev_category", t((role === "reviewer" ? "rcat_" : "cat_") + e.to));
   if (e.code === "ev_comments") return t("ev_comments", e.n);
   if (e.mine && (e.code === "ev_approved" || e.code === "ev_changes")) return t(e.code + "_me");  // my own review: "you approved", not my login
   return t(e.code, e.who || "");
 }
-function prCatLabel(pr) { return pr.role === "reviewer" ? t("rcat_" + pr.category) : t("cat_" + pr.category); }
-// a PR's state as a colored dot (my PRs): waits for me, not ready, checks, in review, ready to merge
-const CAT_COLOR = {me: "var(--me)", incomplete: "var(--muted)", checks: "var(--busy)", review: "#d4a514", ready: "var(--done)"};
-const catDot = pr => pr.role !== "reviewer" && CAT_COLOR[pr.category] ? el("span", {class: "cdot", style: "background:" + CAT_COLOR[pr.category]}) : null;
 function prSessionBtn(pr, primary) {
   if (pr.sessions.length) return sessionMenuBtn(pr.sessions, {seen: () => prSeen(pr), ask: sid => prAsk(pr, undefined, sid), fresh: () => prNewSession(pr),
     handover: sid => splitPr(sid, pr)}, primary);
@@ -204,7 +189,6 @@ function renderStrip() {
 async function loadCal() { try { Radar.setCal(await api("/api/calendar")); renderStrip(); renderInbox(); await UP.redraw(); } catch (_) {} }
 
 // ---- mail: never marked read; delete (to Deleted Items) and flag only on request ----
-function mailWhen(m) { return ago(Date.now() / 1000 - tsSec(m.received)); }
 const mailOwner = m => m.card_of || null;
 // SPD-6 (#244): each session's PRs, mails and list items, found in one pass over the sources (the same choice as
 // sessionPrs, sessionMails, sessionWaits make for one session)
@@ -312,8 +296,6 @@ function ibCal(e) {
     sub: [hhmm(e.s) + "–" + hhmm(e.e), e.organizer && t("calOrg", e.organizer), e.unanswered && t("calAnswer")].filter(Boolean).join(" · "),
     actions: [calJoinBtn(e, true), calWebBtn(e)], m: {join: e.join, web: e.web}};
 }
-const prD = pr => ({did: "pr:" + pr.key, dsig: String(pr.updated)});
-const mD = m => ({did: "m:" + m.id, dsig: ""});
 function hideRef(sid, ref, off) {
   api("/api/hide_ref", off ? {sid, off: true} : {sid, ref}).then(() => UP.refresh()).catch(x => toast(x.message));
 }
@@ -472,7 +454,7 @@ async function issueFor(name, it) {  // W-3: a new session for the item's issue,
 }
 function ibFeed(name, it) {
   const list = name === "lists";
-  return {kind: it.kind, did: "f:" + name + ":" + it.id, dsig: it.sig || "", rk: list ? it.rid : null, icon: FEED_ICONS[it.kind] || "msg", key: it.key, url: it.app_url || it.url,
+  return {kind: it.kind, ...fD(name, it), rk: list ? it.rid : null, icon: FEED_ICONS[it.kind] || "msg", key: it.key, url: it.app_url || it.url,
     title: it.title, age: it.when ? ago((Date.now() - Date.parse(it.when)) / 1000) : "", urgent: waitsForMe(it), who: it.who || null,
     // SRC-14: a pull request the board reads says whom it waits for, as the Radar's pull requests say it
     sub: it.pr ? [it.pr.role === "reviewer" ? "@" + it.pr.author : prCatLabel(it.pr), ...prRowReasons(it.pr)].join(" · ") : it.sub || "",
@@ -483,7 +465,7 @@ function ibFeed(name, it) {
     m: {open: objectOf(it).open, links: objectOf(it).related, reply: objectOf(it).reply ? () => teamsReply(it) : null,
       sessions: it.sessions || [], ask: (sid, ctx) => feedAsk(name, it, sid, ctx && ctx.row),
       fresh: list && objectOf(it).issue ? () => issueFor(name, it) : () => feedAsk(name, it, "new")},
-    why: () => whyBtn(it.kind, it.id, it.key + " " + it.title), attn: [it.kind, it.id, it.key + " " + it.title, name]};
+    why: () => whyBtn(it.kind, it.id, it.key + " " + it.title)};
 }
 function inboxNeeds(withHidden) {  // what waits for me and is not inside a live session's card (RAD-14: the server's top)
   if (withHidden) return allDismissed();
@@ -1120,8 +1102,8 @@ function startInbox() {
     for (const event of ["mouseover", "mouseout", "focusin", "focusout"]) $(from).addEventListener(event, highlight);
   }
 }
-export {CMD, PREVIEW, RS_ACTIONS, RS_FLIGHT, actionOf, askDone, boardPreview, catDot, cloneGo, dismiss, feedAsk,
-  feedsOn, handedMark, hhmm, hideRef, ibFeed, inboxNeeds, isCmd, liveOwner, loadCal, loadFeeds, loadMail, loadPrs,
-  loadSuggest, mD, mailAsk, mailWhen, objectOf, ownersIndex, prAsk, prCatLabel, prD, prFixes, prNewSession, prReason,
-  prRed, prSeen, prShort, pvHighlight, radarList, radarRows, renderInbox, renderPrs, renderRecaps, rowHanded, rsGo,
-  sessionWaits, showRef, startInbox, tailName, teamsWrite};
+export {startInbox, actionOf, askDone, boardPreview, cloneGo, CMD, dismiss, feedAsk, feedsOn, handedMark, hhmm,
+  hideRef, inboxNeeds, isCmd, liveOwner, loadCal, loadFeeds, loadMail, loadPrs, loadSuggest, mailAsk, objectOf,
+  ownersIndex, prAsk, PREVIEW, prFixes, prNewSession, prRed, prSeen, prShort, pvHighlight, radarList, radarRows,
+  renderInbox, renderPrs, renderRecaps, rowHanded, RS_ACTIONS, RS_FLIGHT, rsGo, sessionWaits, showRef, tailName,
+  teamsWrite};

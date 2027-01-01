@@ -530,9 +530,31 @@ const ASSIGN_WORD = {queued: "asgQueued", delivered: "rsHanded", sent: "asgSent"
 // ASG-8: done says how its turn ended: the session's mark of it, worded as the Board words a state
 const ASSIGN_DONE = {"👉": "asgDoneMe", "⏳": "asgDoneProc", "👥": "asgDoneOthers"};
 const assignWord = a => a.state === "done" ? (a.mark ? a.mark + " " : "") + t(ASSIGN_DONE[a.mark] || "asgDone") : t(ASSIGN_WORD[a.state]);
+// G61 (#745): a pull request's, a mail's and a list row's words and marks, as every view shows them
+function whoList(w) { return (w || []).join(", "); }
+function prReason(r) {
+  const k = "r_" + r.code;
+  if (r.code === "threads") return t(k, r.n, whoList(r.who));
+  if (r.code === "replied_ok") return t(k, whoList(r.who));  // PR-11
+  if (r.code === "tasks") return t(k, r.n);
+  if (r.code === "summary") return t(k, whoList(r.who), r.verdict);
+  if (r.code === "merge_check") return r.text;  // the platform's own words
+  if (r.code === "others_review") return (r.states || []).map(x => t("r_other_" + x.state, x.who)).join(", ");  // RAD-2: who else is on it
+  if ((r.code === "ci_failed" || r.code === "ci_running") && r.who) return t(k + "_req", whoList(r.who));
+  return t(k, whoList(r.who));
+}
+function prCatLabel(pr) { return pr.role === "reviewer" ? t("rcat_" + pr.category) : t("cat_" + pr.category); }
+// a PR's state as a colored dot (my PRs): waits for me, not ready, checks, in review, ready to merge
+const CAT_COLOR = {me: "var(--me)", incomplete: "var(--muted)", checks: "var(--busy)", review: "#d4a514", ready: "var(--done)"};
+const catDot = pr => pr.role !== "reviewer" && CAT_COLOR[pr.category] ? el("span", {class: "cdot", style: "background:" + CAT_COLOR[pr.category]}) : null;
+function mailWhen(m) { return ago(Date.now() / 1000 - tsSec(m.received)); }
+const prD = pr => ({did: "pr:" + pr.key, dsig: String(pr.updated)});
+const mD = m => ({did: "m:" + m.id, dsig: ""});
+// a list's row as the Radar marks and dismisses it: its id, its version, and whose attention it is (the source's item)
+const fD = (name, it) => ({did: "f:" + name + ":" + it.id, dsig: it.sig || "", attn: [it.kind, it.id, it.key + " " + it.title, name]});
 function startUtil() { wireChipMenu(); }
-export {startUtil, $, BUILD_LOOK, CHIP_MENU, COLORS, PR_ST, actToast, ago, api, askText, assignWord, boardVersion,
-  buildState, buildsState, carriedTree, chipMenu, chipWrap, closeChipMenu, colorOf, dotsBtn, el, every, gi,
-  holdFocus, icon, keepMenu, keyUrl, legendPick, link, md, menuRow, nodeOf, otherAgent, placeChipMenu, popMenu,
-  prLabel, prName, prRef, recapFresh, renameBtn, sesKey, sesName, sesParts, sesTitle, sinceOf, srcName, taskId,
-  tcCounts, tcLabel, tcStyle, toast, tsSec, waitsForMe, xBtn};
+export {startUtil, $, actToast, CAT_COLOR, whoList, ago, api, askText, assignWord, boardVersion, BUILD_LOOK, buildsState, buildState,
+  carriedTree, catDot, CHIP_MENU, chipMenu, chipWrap, closeChipMenu, colorOf, COLORS, dotsBtn, el, every, fD, gi,
+  holdFocus, icon, keepMenu, keyUrl, legendPick, link, mailWhen, mD, md, menuRow, nodeOf, otherAgent, placeChipMenu,
+  popMenu, PR_ST, prCatLabel, prD, prLabel, prName, prReason, prRef, recapFresh, renameBtn, sesKey, sesName,
+  sesParts, sesTitle, sinceOf, srcName, taskId, tcCounts, tcLabel, tcStyle, toast, tsSec, waitsForMe, xBtn};
