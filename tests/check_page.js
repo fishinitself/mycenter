@@ -69,6 +69,15 @@ const fnSrc = (file, name) => {
 const stateApi = rel => new Function(fs.readFileSync(path.join(STATIC, "js", "state", rel), "utf8")
   .replace(/^export default (\w+);\s*$/m, "return $1;").replace(/^export (?=(const|let|function|async function)\b)/gm, ""))();
 const Session = stateApi("session.js"), Objects = stateApi("objects.js");
+// SUM-2 (#785): the Summary's lede is worded whole in each language: all its parts in one template (the time without
+// me left out by a second one), never sentences glued together in the view
+{
+  const langs = [...fs.readFileSync(path.join(STATIC, "js", "i18n.js"), "utf8").matchAll(/sumLede: "([^"]*)", sumLedeShort: "([^"]*)"/g)];
+  const whole = ([, full, short]) => [0, 1, 2, 3, 4].every(k => full.split("{" + k + "}").length === 2) && !short.includes("{3}") &&
+    [0, 1, 2, 4].every(k => short.split("{" + k + "}").length === 2) && (full.match(/\. /g) || []).length === 0;
+  if (langs.length !== 4 || !langs.every(whole)) fail("SUM-2 (#785): the Summary's lede is not one whole sentence in every language");
+  if (/sumLedeAlone|sumLedePar/.test(fs.readFileSync(path.join(STATIC, "js", "summary.js"), "utf8"))) fail("SUM-2 (#785): the lede is glued from pieces");
+}
 // ARCH-20, G61 (#745): the models decide in keys and the session's own words, never in the page's words (ARCH-11)
 {
   const got = JSON.stringify([Session.state({lane: "me", label: {code: "permission", arg: "Bash"}, entry: {}}),
