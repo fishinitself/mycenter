@@ -317,6 +317,40 @@ class AskRoute(unittest.TestCase):
                 self.route("zzz")
 
 
+    def test_a_live_codex_session_is_live_everywhere(self):
+        """AG-1, ARCH-22 (#810): the reviewer's case: a Codex session works on ABC-1 in a terminal. Lists see it live,
+        and a task handed through them goes to its queue: never a resume that starts it a second time."""
+        from mycenter import agents
+        from mycenter.board import views, base
+        from mycenter.sessions import core
+        e = core.Entry(id="s", path="/s.jsonl")
+        e.cwd, e.agent, e.n_prompts, e.title = os.getcwd(), "codex", 1, "ABC-1"
+        cx = {"agent": "codex", "entry": {"id": "s", "cwd": os.getcwd()}, "host": "term", "status": "busy", "tty": "/dev/ttys9"}
+        with mock.patch.dict(base.INDEX.entries, {"s": e}, clear=True), \
+                mock.patch.object(agents.claude, "live_sessions", return_value=[]), \
+                mock.patch.object(agents.codex, "live_sessions", return_value=[cx]), \
+                mock.patch.object(agents.codex, "launch") as launch, mock.patch.object(agents.codex, "send") as send, \
+                mock.patch.object(agents.codex, "in_app", return_value=False), mock.patch.object(asks.actions, "update_state"):
+            opts = views.lists_view({"items": [{"key": "ABC-1", "urgent": True}]})["items"][0]["sessions"]
+            self.assertTrue(opts and opts[0]["live"])
+            # a row made before the session came back says closed: asked now, it is live
+            r = asks.ask_route([{**opts[0], "live": False}], "review", "s")
+            self.assertEqual((r["result"], launch.call_count, send.call_count), ("queued", 0, 1))
+
+    def test_no_view_reads_one_agents_sessions_alone(self):
+        """AG-1 (#810): the sessions every view looks at come with every agent's live ones: fit.known takes them, and
+        only board.base.known gives them."""
+        import inspect
+        self.assertIn("live_sessions", inspect.signature(fit.known).parameters)
+        for _, name in code_files():
+            with open(name, encoding="utf-8") as f:
+                src = f.read()
+            if not name.replace(os.sep, "/").endswith("mycenter/board/base.py"):
+                self.assertNotRegex(src, r"fit\.known\(", name)
+            if not name.replace(os.sep, "/").endswith(("mycenter/agents/claude.py", "mycenter/sessions/core.py")):
+                self.assertNotRegex(src, r"core\.live_sessions\(", name)
+
+
 
 class TheTask(unittest.TestCase):
     """W-3: the task follows the role and what changed: my PR is fixed; one I review is reviewed, or reviewed again when

@@ -52,6 +52,12 @@ def task_notes(key, but=None):
     return list(dict.fromkeys(out))[-8:]  # the same away-summary can be recorded more than once
 
 
+def known():
+    """fit.known with every agent's live sessions (AG-1, #810): the sessions to look at, and the live ones by id."""
+    from mycenter.sessions import fit
+    return fit.known(INDEX, agents.live_sessions(INDEX))
+
+
 def find_live(sid):
     for s in agents.live_sessions(INDEX):
         if s["entry"].get("id") == sid:

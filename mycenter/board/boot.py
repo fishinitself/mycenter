@@ -17,8 +17,7 @@ def indexing():
 
 def session_branches():
     """CI-5: the branches of my sessions: live ones first, then those active in the last days."""
-    from mycenter.sessions import fit
-    entries, live = fit.known(base.INDEX)
+    entries, live = base.known()
     now, out = time.time(), []
     for e in sorted(entries, key=lambda e: (e.id not in live, -(e.mtime or 0))):
         if e.branch and (e.id in live or now - (e.mtime or 0) < builds.DAYS * 86400) and e.branch not in out:
@@ -28,8 +27,8 @@ def session_branches():
 
 def session_repos():
     """CI-5: (GitHub "owner/name", branch) of my sessions, in the order of session_branches."""
-    from mycenter.sessions import fit, links
-    entries, live = fit.known(base.INDEX)
+    from mycenter.sessions import links
+    entries, live = base.known()
     now, out = time.time(), []
     for e in sorted(entries, key=lambda e: (e.id not in live, -(e.mtime or 0))):
         if e.cwd and (e.id in live or now - (e.mtime or 0) < builds.DAYS * 86400):
@@ -41,8 +40,8 @@ def session_repos():
 
 def session_projects():
     """CI-5: (a GitLab's or a Gitea's URL, the project's path, branch) of my sessions, in the order of session_branches."""
-    from mycenter.sessions import fit, links
-    entries, live = fit.known(base.INDEX)
+    from mycenter.sessions import links
+    entries, live = base.known()
     now, out = time.time(), []
     for e in sorted(entries, key=lambda e: (e.id not in live, -(e.mtime or 0))):
         if e.cwd and (e.id in live or now - (e.mtime or 0) < builds.DAYS * 86400):

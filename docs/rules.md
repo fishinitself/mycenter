@@ -1293,6 +1293,7 @@ AG-0. The board is for coding agents, not for one of them (#288).
 AG-1. The board works with its agents' sessions through one layer (`mycenter/agents`): a registry of agents, each a provider that gives the same things (its live sessions, start, resume and fork, give a live session a text, take a desktop app's session off the board, wait for a desktop app to show one).
 
 - Every session the board shows says whose it is (`agent`).
+- Every view that offers a session for an object sees every agent's live sessions (`board.base.known`, #810), never one agent's list standing for all; a hand-over asks whether its session lives right before it sends, so a row made while it was closed never resumes a live one.
 - Claude Code is the first provider: its sessions come from Claude Code's session registry and transcripts, and the board does for them what it did before the layer (#261).
 - A session keeps its own agent: resume and fork go to it whatever the agent for new work is now; a closed session with no name is Claude's (#427).
 - Each agent can be turned off, Claude too (`claude.on`, `codex.on`, #444); the last agent on cannot be.
