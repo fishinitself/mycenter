@@ -438,7 +438,7 @@ def _save(cfg, who, why, base):
         cfg = f(cfg, old)
     if cfg == old:
         return {"version": version(old), "changes": [], "id": None}
-    if not _hist_files() and old:  # the first change: keep what was there before
+    if not _hist_files():  # the first change: keep what was there before, an empty config too (#808), so it undoes
         _write_hist(old, "before", "the config before the first recorded change", version(old))
     cfgmod.save_user_config(cfg)
     ver = version(cfg)
@@ -578,6 +578,24 @@ def _put(c, path, v):
         c[path[-1]] = copy.deepcopy(v)
 
 
+_WHO = ("id", "name", "url", "ews_url", "base", "host", "user", "instance")  # what tells one list item (a server) from another
+
+
+def _moved(cur, target, path):
+    """CFG-20 (#808): whether a list on the path is no longer the list this change was made on: its length changed
+    (an item added or removed, so the same index is another item), or the item at the index is another one (its url,
+    name or user differ: the items were reordered)."""
+    for k in range(len(path) - 1):
+        a, b = _at(target, path[:k + 1]), _at(cur, path[:k + 1])
+        if isinstance(a, list) and isinstance(path[k + 1], int):
+            if not isinstance(b, list) or len(a) != len(b):
+                return True
+            ta, tb = a[path[k + 1]], b[path[k + 1]] if path[k + 1] < len(b) else _GONE
+            if isinstance(ta, dict) and (not isinstance(tb, dict) or any(ta.get(w) != tb.get(w) for w in _WHO if w in ta)):
+                return True
+    return False
+
+
 def _pstr(path):
     return "".join(f"[{k}]" if isinstance(k, int) else ("." if i else "") + str(k) for i, k in enumerate(path))
 
@@ -587,7 +605,8 @@ def _undo(hid, who):
     cur = copy.deepcopy(cfgmod.user_config())
     steps = _steps(prev["config"], target["config"])
     clash = [_pstr(p) for p, before, after in steps  # a later change of it, or of the setting that holds it
-             if _at(cur, p) != after or before is not _GONE and len(p) > 1 and not isinstance(_at(cur, p[:-1]), (dict, list, type(_GONE)))]
+             if _at(cur, p) != after or before is not _GONE and len(p) > 1 and not isinstance(_at(cur, p[:-1]), (dict, list, type(_GONE)))
+             or _moved(cur, target["config"], p)]
     if clash:
         raise Refused(f"a later change touched {', '.join(clash)}: undo that one first, or bring back the whole config as "
                       f"it was before this change (rollback {target['id']}), which takes the later changes back too")

@@ -1135,6 +1135,8 @@ CFG-9. The skill speaks the user's language, not the config's: no JSON and no ke
 
 CFG-10. A change that moves items (rules, lists) is previewed before it is written; any change can be undone, and the skill says how.
 
+- The first change on a fresh board undoes too: the empty config before it is in the history (#808).
+
 CFG-11. The configure session runs on a model of its own, `configure_model` (default sonnet): it mostly calls the tool, and a cheaper model is enough for that.
 
 - An empty value leaves the user's default model.
@@ -1163,6 +1165,7 @@ CFG-20. Undo takes back one change and only it: the settings it changed go back 
 
 - When a later change touched one of the same settings, the undo is refused and names them: undo the later one first.
 - A list is compared item by item while its length is the same, so an edit of one item and a later edit of another do not touch.
+- An undo through a list item is refused when the list's length changed since, or the item at its index is another one (its url, name or user differ): an index alone never names a server (#808).
 - Bringing back the whole config as it was before a change, later changes too, is another operation (`rollback`), only on the user's word.
 
 CFG-21. What Claude is told the board can do, it can do.

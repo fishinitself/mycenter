@@ -200,6 +200,52 @@ class ConfGate(unittest.TestCase):
         with self.assertRaises(self.g.Refused):  # the length changed later: the list is one setting
             self.g.undo(first)
 
+    def test_undo_never_changes_another_item(self):  # CFG-20 (#808): a list item is undone only while it is the same one
+        import time as t
+
+        def by_hand(cfg):  # CFG-12: a change of the file, each a step of the history
+            t.sleep(0.01)
+            config.save_user_config(cfg)
+            return self.g.history()[0]["id"]
+        self.g.patch({"theme": "dark"}, "a history to start from")
+        base = config.user_config().get("jira") or []
+        n = len(base)
+        a = {"url": "https://a.example", "user": "ann", "password": "x", "enabled": True}
+        b = {"url": "https://b.example", "user": "bob", "password": "y", "enabled": False}
+        by_hand({**config.user_config(), "jira": base + [a, b]})
+        off = by_hand({**config.user_config(), "jira": base + [dict(a, enabled=False), b]})  # A off
+        by_hand({**config.user_config(), "jira": base + [b]})  # A removed: B takes its index
+        with self.assertRaises(self.g.Refused):
+            self.g.undo(off)
+        self.assertEqual([j["enabled"] for j in config.user_config()["jira"][n:]], [False])  # B untouched
+        # the same length, the items swapped: the index holds another server now
+        by_hand({**config.user_config(), "jira": base + [dict(a, enabled=True), dict(b, enabled=False)]})
+        off = by_hand({**config.user_config(), "jira": base + [dict(a, enabled=False), dict(b, enabled=False)]})
+        by_hand({**config.user_config(), "jira": base + [dict(b, enabled=False), dict(a, enabled=False)]})
+        with self.assertRaises(self.g.Refused):  # B at A's index, off as A was left: only who it is tells
+            self.g.undo(off)
+        self.assertEqual([j["url"] for j in config.user_config()["jira"][n:] if j["enabled"]], [])
+        # a list of plain values: an item removed shifts the next to the index; its value alone cannot tell
+        by_hand({**config.user_config(), "roots": ["~/a", "~/b"]})
+        first = by_hand({**config.user_config(), "roots": ["~/b", "~/b"]})
+        by_hand({**config.user_config(), "roots": ["~/b"]})
+        with self.assertRaises(self.g.Refused):
+            self.g.undo(first)
+        self.assertEqual(config.user_config()["roots"], ["~/b"])
+        # the same item, still at its index: undone as before
+        by_hand({**config.user_config(), "jira": base + [dict(a, enabled=True), dict(b, enabled=True)]})
+        off = by_hand({**config.user_config(), "jira": base + [dict(a, enabled=False), dict(b, enabled=True)]})
+        self.g.undo(off)
+        self.assertEqual([j["enabled"] for j in config.user_config()["jira"][n:]], [True, True])
+
+    def test_the_first_change_undoes(self):  # CFG-10 (#808): on a fresh board, with no config yet, too
+        config.save_user_config({})
+        for f in self.g._hist_files():
+            os.remove(os.path.join(self.g.HIST, f))
+        self.g.patch({"theme": "dark"}, "dark theme")
+        self.g.undo(self.g.history()[0]["id"])
+        self.assertNotIn("theme", config.user_config())
+
     def test_history_undo(self):  # CFG-10: any change can be undone
         self.g.patch({"theme": "dark"}, "dark theme")
         self.g.patch({"theme": "light"}, "light theme")
