@@ -132,7 +132,7 @@ def day(intervals, prompts, a, b, now=None):
     busy = round(_union(spans))
     return {"start": a, "end": b, "agent": round(agent), "you": round(sum(e - s for s, e in me)), "wait": round(wait),
             "alone": round(alone), "in_day": round(in_day), "waited": round(_union(waits)), "busy": busy,
-            "resp": round(statistics.median(resp)) if resp else None,
+            "resp": round(statistics.median(resp)) if resp else None, "resps": sorted(round(x) for x in resp),
             "parallel": round(agent / busy, 2) if busy else 0, "peak": _peak(spans),
             "going_t": round(sum(y - x for x, y in going)), "going_any": round(going_any), "going_peak": _peak(going),
             "w0": w0, "w1": w1, "buckets": [[round(x, 2) for x in r] for r in buckets]}
@@ -162,3 +162,11 @@ def tasks(intervals, workdays, key_of, a, b):
             t["wait"] += sec
     rows = [dict(t, agent=round(t["agent"]), wait=round(t["wait"])) for t in out.values() if t["agent"] >= 60]
     return sorted(rows, key=lambda t: -t["agent"])
+
+
+def resp_of(days):
+    """SUM-2 (#794): the usual response over a period: the median of all its responses, never a median of the days'
+    medians (nine one-minute answers on Monday and one of an hour on Tuesday is a minute, not an hour)."""
+    rs = [x for d in days if d for x in d.get("resps") or ()]
+    return round(statistics.median(rs)) if rs else None
+

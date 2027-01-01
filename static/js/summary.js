@@ -59,15 +59,16 @@ async function openSummary(mode, at) {
   sumDraw(b, SUM.data);
 }
 
-// SUM-2: totals over the days I worked: the lever, the parallel agents, the waits for me, the usual response
-function sumTotals(days) {
-  const sum = k => days.reduce((s, d) => s + (d[k] || 0), 0), r = days.map(d => d.resp).filter(x => x != null).sort((p, q) => p - q);
+// SUM-2: totals over the days I worked: the lever, the parallel agents, the waits for me; the usual response is the
+// server's, over the whole period (#794: never a median of the days' medians)
+function sumTotals(days, resp = null) {
+  const sum = k => days.reduce((s, d) => s + (d[k] || 0), 0);
   // #567: parallel over the steps when an agent worked; the wait share inside my workdays, work and waits alike
   return {agent: sum("agent"), you: sum("you"), wait: sum("wait"), alone: sum("alone"), waited: sum("waited"),
     lever: sum("you") ? sum("agent") / sum("you") : 0, parallel: sum("busy") ? sum("agent") / sum("busy") : 0,
     share: sum("wait") ? sum("wait") / (sum("in_day") + sum("wait")) : 0,
     peak: Math.max(0, ...days.map(d => d.peak)), going: sum("going_any") ? sum("going_t") / sum("going_any") : 0,
-    goingPeak: Math.max(0, ...days.map(d => d.going_peak || 0)), resp: r.length ? r[r.length >> 1] : null};
+    goingPeak: Math.max(0, ...days.map(d => d.going_peak || 0)), resp};
 }
 // SUM-2: the two hours I was waited for most
 function sumWorst(days) {
@@ -166,13 +167,13 @@ function sumDraw(b, d) {
   if (d.error || d.off) return state(d.off ? "off" : "error", el("div", {class: "sum-empty", text: d.off ? t("sumOff") : d.error}));
   const days = (d.days || []).map((x, i) => x && {...x, date: b[i]}).filter(Boolean);
   if (!days.length) return state("empty", el("div", {class: "sum-empty", text: t("sumEmpty")}));
-  const S = sumTotals(days), worst = sumWorst(days), hours = sumHours(days), scale = sumScale(days, hours, SUM.mode === "day");
+  const S = sumTotals(days, d.resp ?? null), worst = sumWorst(days), hours = sumHours(days), scale = sumScale(days, hours, SUM.mode === "day");
   const at = worst && new Date((worst.d.start + worst.j * 600) * 1000), hh = x => String(x.getHours()).padStart(2, "0") + ":" + String(x.getMinutes()).padStart(2, "0");
   const when = worst && (SUM.mode === "week" ? sumFmtDay(worst.d.date, {weekday: "long"}) + ", " : "") + hh(at) + "–" + hh(new Date(at.getTime() + 2 * 3600e3));
   // SUM-2: one sentence, worded whole in each language (no pieces glued together); the time without me only when there is some
   const lede = el("p", {class: "sum-lede"}, t(S.alone >= 60 ? "sumLede" : "sumLedeShort", sumDur(S.agent), sumNum(S.lever, 1, true),
     sumDur(S.you), sumDur(S.alone), t(...sumParWords(S.parallel))), when ? " " + t("sumLedeWait", when) : "");
-  const pd = SUM.prev && SUM.prev.days.filter(Boolean), P = pd && pd.length ? sumTotals(pd) : null, was = k => P ? P[k] : null;
+  const pd = SUM.prev && SUM.prev.days.filter(Boolean), P = pd && pd.length ? sumTotals(pd, SUM.prev.resp ?? null) : null, was = k => P ? P[k] : null;
   const figs = el("div", {class: "sum-figs"},
     sumFig("×" + sumNum(S.lever, 1, true), "", "ag", t("sumLever"), t("sumLeverSub", sumDur(S.agent), sumDur(S.you)), null,
       sumCmp(S.lever, was("lever"), P && "×" + sumNum(P.lever, 1, true), true),
