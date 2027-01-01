@@ -2,13 +2,13 @@
 (W-1). Every view that offers a session for an object asks here; a kind of object brings only its own tests."""
 import datetime, re, time
 
-from . import core
 from ..settings import config
 
 
-def known(index):
-    """The sessions to look at: those with a prompt, and the live ones by id."""
-    live = {s["entry"].get("id"): s for s in core.live_sessions(index)}
+def known(index, live_sessions):
+    """The sessions to look at: those with a prompt, and the live ones by id. live_sessions: every agent's (AG-1, #810:
+    board.base.known gives them), never one agent's list standing for all of them."""
+    live = {s["entry"].get("id"): s for s in live_sessions}
     with index.lock:
         entries = [e for e in index.entries.values() if e.n_prompts]
     return entries, live

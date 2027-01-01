@@ -125,7 +125,7 @@ def _pick(sessions, sid):
     s = next((x for x in sessions if x["sid"] == sid), None)
     if s:
         return s
-    entries, live = fit.known(base.INDEX)
+    entries, live = base.known()
     e = next((x for x in entries if x.id == sid), None)
     if not e:
         raise i18n.UserError("not_live")
@@ -208,7 +208,9 @@ def ask_route(sessions, text, sid=None, about=None, row=None, title=None, rows=(
     meta = {"title": title, "src": list(dict.fromkeys(srcs)) if more else src0, "rows": rows, "then": then, "row": row,
             "claim": claim}  # claim: a moved task's (aid, token, stuck): the outbox settles it if the board stops (ASG-20)
     s = _pick(sessions, sid)
-    lv = s and s.get("live") and base.find_live(s["sid"])
+    lv = s and base.find_live(s["sid"])  # ARCH-22 (#810): asked now: a row that says closed never resumes a live one
+    if lv:
+        s = {**s, "live": True, "tty": lv.get("tty"), "app_id": lv.get("app_id")}
     if s:
         name = (agents.of(lv) if lv else base.agent_of(s["sid"])).name
         for src in [about, *more]:
@@ -373,7 +375,6 @@ def build_fix(item, lang, sid=None):
     picked, else the best of those on its branch; else a new session in its repository on its branch: GitHub's by the
     repository (GitLab's by the project), a CI without one (TeamCity) by a folder where a session of mine was on that branch; else a folder the
     user picks."""
-    from mycenter.sessions import fit
     from mycenter.sources import builds
     text = i18n.build_fix(lang, item, builds.details(item["id"]))
     r = ask_route(item.get("sessions") or [], text, sid, about=item, title=item.get("title"))
@@ -383,7 +384,7 @@ def build_fix(item, lang, sid=None):
     clone = repos.clone_of(item.get("where"), {"github": "gh", "gitlab": "gl"}[item["src"]]) \
         if item.get("src") in ("github", "gitlab") else None
     if not clone and branch and not (item.get("why") or {}).get("shared"):  # a shared branch (main) names no repository
-        entries, _ = fit.known(base.INDEX)
+        entries, _ = base.known()
         clone = next((workspace.git_root(e.cwd) for e in sorted(entries, key=lambda e: -(e.mtime or 0))
                       if e.branch == branch and e.cwd and os.path.isdir(e.cwd) and workspace.git_root(e.cwd)), None)
     if clone:

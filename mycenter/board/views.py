@@ -20,7 +20,7 @@ def _seen(ref, sig, alt, dismissed):
 
 def mail_view():
     snap = mail.snapshot()
-    entries, live = fit.known(base.INDEX)
+    entries, live = base.known()
     linked_all = actions.load_state().get("tasks", {})
     items = []
     for m in snap["items"]:
@@ -81,7 +81,7 @@ def builds_view(snap):
     live one that works on it carries it in its card ("In work")."""
     if not snap["items"]:
         return snap
-    entries, live = fit.known(base.INDEX)
+    entries, live = base.known()
     linked = base.linked_keys(actions.load_state())
     open_prs = prs.snapshot()["mine"]  # CI-9: my pull requests on the board, whose checks these builds may be
     out = []
@@ -113,7 +113,7 @@ def lists_view(snap, every=True):
     information in the card of a live one (M-1, turn.carried), and offers the others' sessions."""
     if not snap["items"]:
         return snap
-    entries, live = fit.known(base.INDEX)
+    entries, live = base.known()
     linked_all = actions.load_state().get("tasks", {})
     out = []
     by_key = {}
@@ -138,7 +138,7 @@ def _works_on_pr(e, pr, pr_sids, linked):
 def tasks_view(force=False):
     """The Tasks window: my issues by group, each with the sessions that work on it and those that mention it."""
     data = tasks.my_tasks(force=force)
-    entries, live = fit.known(base.INDEX)
+    entries, live = base.known()
     linked_all = actions.load_state().get("tasks", {})
     groups = []
     for g in data["groups"]:
@@ -166,7 +166,7 @@ def pr_view():
     st = actions.load_state()
     linked = base.linked_keys(st)
     pr_sids = st.get("pr_sessions", {})
-    entries, live = fit.known(base.INDEX)
+    entries, live = base.known()
     for group in ("mine", "reviews"):
         out = []
         for pr in snap[group]:

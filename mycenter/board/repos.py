@@ -121,7 +121,7 @@ def candidate_dirs():
 def suggest_workspace(issue):
     snap = prs.snapshot()
     remembered = actions.prefix_dir(issue["key"].split("-")[0])
-    entries, live = fit.known(base.INDEX)
+    entries, live = base.known()
     by_id = {e.id: e for e in entries}
     strong, mention = fit.for_key(issue["key"], entries, live, set(actions.load_state().get("tasks", {}).get(issue["key"], [])))
     dirs = [by_id[x["sid"]].cwd for x in strong if x["sid"] in by_id and by_id[x["sid"]].cwd]  # sessions about the issue, not ones that only mention it
