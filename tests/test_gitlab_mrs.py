@@ -103,3 +103,30 @@ class MergeRequests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TwoServers(unittest.TestCase):
+    """#816: two GitLabs (or Gitea) with a project of the same path are two repositories: never one clone, one key."""
+    A = {"host": "gl", "owner": "team", "repo": "service", "path": "team/service", "base": "https://gitlab-a.example.org"}
+    B = {**A, "base": "https://gitlab-b.example.org"}
+
+    def test_one_repository_only_on_one_server(self):
+        from mycenter.sessions import workspace
+        from mycenter.board import repos
+        self.assertFalse(workspace.same_repo(self.A, self.B))
+        self.assertTrue(workspace.same_repo(self.A, dict(self.A, base="https://GITLAB-A.example.org/")))
+        self.assertTrue(workspace.same_repo(self.A, {k: v for k, v in self.A.items() if k != "base"}))  # one side unknown
+        pr = {"src": "GL", "project": "team", "repo": "service", "path": "team/service", "base": "https://gitlab-b.example.org"}
+        self.assertFalse(repos._same_repo(self.A, pr))
+        self.assertTrue(repos._same_repo(self.B, pr))
+
+    def test_keys_name_the_server_when_there_are_two(self):
+        one = [{"url": "https://gitlab-a.example.org"}]
+        with mock.patch.object(prs.cfgmod, "sources", return_value=one):
+            self.assertEqual(prs._keyed("gl", "https://gitlab-a.example.org", "team/service#7"), "gl:team/service#7")  # as before
+        two = one + [{"url": "https://gitlab-b.example.org"}]
+        with mock.patch.object(prs.cfgmod, "sources", return_value=two):
+            a = prs._keyed("gl", "https://gitlab-a.example.org", "team/service#7")
+            b = prs._keyed("gl", "https://gitlab-b.example.org/", "team/service#7")
+        self.assertNotEqual(a, b)
+        self.assertEqual(b, "gl:gitlab-b.example.org/team/service#7")

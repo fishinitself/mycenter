@@ -508,6 +508,14 @@ def _gl_detail(conn, mr, me, tr, role):
     return one, discussions
 
 
+def _keyed(kind, base, rest):
+    """A GitLab's or Gitea's pull request key: kind:path#n; with the server in it (#816) when more than one server of
+    that kind is set up, so two servers' projects of the same path never share a key (one server: the key as before)."""
+    if len(cfgmod.sources({"gl": "gitlab", "gt": "gitea"}[kind])) > 1:
+        return f"{kind}:{re.sub(r'^https?://', '', base.rstrip('/'))}/{rest}"
+    return f"{kind}:{rest}"
+
+
 def _gl_collect(conn, role, me, tr):
     out = []
     base = connections.gitlab.base(conn)
@@ -536,7 +544,7 @@ def _gl_collect(conn, role, me, tr):
         can = None if dms in GL_CHECKING or not dms else dms == "mergeable"
         wrote = sorted({m["who"] for d in discussions or [] for m in _gl_said(d.get("notes") or [], me, tr) if not m["bot"]})
         out.append({
-            "key": f"gl:{path}#{mr['iid']}", "src": "GL", "repo": path.rsplit("/", 1)[-1], "project": path.rsplit("/", 1)[0] if "/" in path else path,
+            "key": _keyed("gl", base, f"{path}#{mr['iid']}"), "src": "GL", "repo": path.rsplit("/", 1)[-1], "project": path.rsplit("/", 1)[0] if "/" in path else path,
             "id": mr["iid"], "title": mr.get("title") or "", "url": mr.get("web_url") or f"{base}/{path}/-/merge_requests/{mr['iid']}",
             "branch": mr.get("source_branch"), "head": mr.get("sha"), "author": (mr.get("author") or {}).get("username"),
             "draft": bool(mr.get("draft") or mr.get("work_in_progress")), "created": _gl_ts(mr.get("created_at")), "updated": _gl_ts(mr.get("updated_at")),
@@ -649,7 +657,7 @@ def _gt_collect(conn, role, me, tr):
             blockers = [{"kind": "conflict"}] if pull.get("mergeable") is False else []  # a red status: "checks" (PR-6)
             wrote = sorted({m["who"] for m in _gt_said(on_lines + talk, me, tr) if not m["bot"]})
             out.append({
-                "key": f"gt:{owner}/{repo}#{n}", "src": "GT", "repo": repo, "project": owner, "id": n, "title": it.get("title") or "",
+                "key": _keyed("gt", base, f"{owner}/{repo}#{n}"), "src": "GT", "repo": repo, "project": owner, "id": n, "title": it.get("title") or "",
                 "url": it.get("html_url") or f"{base}/{owner}/{repo}/pulls/{n}", "branch": (pull.get("head") or {}).get("ref"), "head": head,
                 "author": (it.get("user") or {}).get("login"), "draft": bool(pull.get("draft")) or (it.get("title") or "").upper().startswith(("WIP:", "[WIP]")),
                 "created": _gl_ts(it.get("created_at")), "updated": _gl_ts(it.get("updated_at")),

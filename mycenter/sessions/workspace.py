@@ -56,8 +56,16 @@ def repo_of_url(url):
     return None
 
 
+def _server(x):
+    return (x.get("base") or "").rstrip("/").lower()
+
+
 def same_repo(a, b):
+    """One repository: the same kind of host, path and (#816) server: two GitLabs or Gitea with the same project path
+    are two repositories."""
     if not a or not b or a.get("host") != b.get("host") or a.get("repo") != b.get("repo"):
+        return False
+    if _server(a) and _server(b) and _server(a) != _server(b):
         return False
     if a["host"] == "bb":
         return a.get("project", "").upper() == b.get("project", "").upper()
@@ -69,7 +77,7 @@ _clone_cache: dict = {}
 
 def find_clone(info, candidates):
     """The main local clone of a repository among candidate directories (not one of its worktrees)."""
-    key = json.dumps({k: info.get(k) for k in ("host", "owner", "project", "repo")}, sort_keys=True)
+    key = json.dumps({k: info.get(k) for k in ("host", "owner", "project", "repo", "base")}, sort_keys=True)
     if key in _clone_cache and os.path.isdir(_clone_cache[key] or ""):
         return _clone_cache[key]
     found = None

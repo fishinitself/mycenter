@@ -11,6 +11,8 @@ from . import base
 def _same_repo(info, pr):
     if not info:
         return False
+    if info.get("base") and pr.get("base") and info["base"].rstrip("/").lower() != pr["base"].rstrip("/").lower():
+        return False  # (#816) another server's project of the same path
     if pr["src"] == "GT":
         return info.get("host") == "gt" and info.get("path", "").lower() == f"{pr['project']}/{pr['repo']}".lower()
     if pr["src"] == "GL":
