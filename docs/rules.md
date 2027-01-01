@@ -2639,12 +2639,21 @@ ASG-23. **Copied only when the clipboard took it** (#772).
 - No word from the page in two minutes: unsure, on the card.
 - Codex's text waits in its app's input box: nothing to copy, it is copied.
 
+ASG-23a. **A paste is watched until it is settled** (#791).
+
+- A task copying when the board stopped, for however long, is unsure at the next look when the page never said whether the clipboard took it: on the session's card, needing the user, its text no longer held aside.
+
 ASG-24. **An assignment's life is one table of moves** (#781).
 
 - Its next state comes from its state and what happened, and from nothing else: queued is typed or taken (delivered), cleared (cancelled) or stranded (failed); copying is copied, refused (failed), silent (unsure) or dropped as a repeat (cancelled); delivered, sent and unsure arrive (working); sent is lost (unsure); working ends or its session goes (done).
 - Done, cancelled, copied and failed never move again, and a move not in the table is refused.
 - One function moves an assignment (`assignments.step`); the others only say what happened.
 - Random orders of the board's operations keep its states, its sessions' cards and queues and the clipboard's store in agreement (`tests/test_assignment_moves.py`).
+
+ASG-25. **A task's mark is its own turn's** (#792).
+
+- A task's turn ends at the session's next prompt: its mark (the session's mark of the turn, TURN-13) is one made after its prompt and before the next one.
+- A later prompt with no mark of the task's own known ends its turn with no mark: not known, never a later turn's.
 
 ## Notifications
 
