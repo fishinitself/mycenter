@@ -3008,6 +3008,7 @@ ARCH-22. **No confirmation is not a confirmation of absence** (#803).
 - The Recaps history is read again after a failed read, and a save before it is read writes nothing; what came meanwhile joins what was on disk.
 - `config.json` whose root is not an object is unreadable, never an empty config.
 - Every other file the board replaces is a cache it rebuilds, or not JSON, each named with why in a check (`test_keep`).
+- Housekeeping of places (S-13, #806): a `git status` or `git log` that fails counts as something to lose, so the place stays, with why; a folder's last activity is its latest session's, whatever order the index holds them in; a place is reported removed only when it is gone, and stays the board's to try again when it is not.
 
 ## Gaps
 

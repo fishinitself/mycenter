@@ -128,7 +128,8 @@ function propsLine(s, name) {
 // AG-3: what the session's agent allows on its host (CX-7), as the server says (caps); the page never decides it by the tab
 const canDo = (s, c) => !s.caps || s.caps.includes(c);
 // S-12: what removing a place would lose, as the server names it
-const placeLostText = ls => ls.map(l => l.repo ? t("plLost", l.repo, l.changes, l.commits) : t("plFiles", l.n_files, l.files.join(", "))).join(" · ");
+const placeLostText = ls => ls.map(l => l.unknown ? t("plUnknown", l.repo, l.unknown) : l.error ? t("plError", l.error)
+  : l.repo ? t("plLost", l.repo, l.changes, l.commits) : t("plFiles", l.n_files, l.files.join(", "))).join(" · ");
 // S-12 (#493): Remove the place, from a closed session's card: the same call and the same guard as Settings' list
 // (a live session in it refuses; work that would be lost is shown first, and a second click removes anyway)
 function placeRemoveBtn(path, done) {
