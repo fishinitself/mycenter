@@ -98,6 +98,14 @@ const TS_SRC = "const tsSec = " + Session.sec.toString() + ";\n";  // util.js: t
 const BUILD_SRC = (() => { const u = fs.readFileSync(path.join(STATIC, "js", "util.js"), "utf8");
   return "\n" + fnSrc("util.js", "buildState") + "\n" + u.match(/^const buildsState = .*$/m)[0] + "\n" + u.match(/^const BUILD_LOOK = .*$/m)[0] + "\n"; })();
 const fail = msg => { console.error(msg); process.exit(1); };
+// SUM-2 (#787): how many agents worked at once, in words: mostly one under 1.2, about n near a whole n, else the average
+{
+  const sumParWords = new Function("LANG", fnSrc("summary.js", "sumNum") + fnSrc("summary.js", "sumParWords") + "; return sumParWords;")("en");
+  const got = [0.5, 1.0, 1.19, 1.2, 1.6, 1.85, 2.05, 2.19, 2.5, 3.9].map(x => sumParWords(x).join(":")).join(",");
+  const want = "sumParOne,sumParOne,sumParOne,sumParAvg:1.2,sumParAvg:1.6,sumParAbout:2,sumParAbout:2,sumParAbout:2,sumParAvg:2.5,sumParAbout:4";
+  if (got !== want) fail("SUM-2 (#787): the agents at once in words: " + got);
+  if (!/t\(\.\.\.sumParWords\(S\.parallel\)\)/.test(fs.readFileSync(path.join(STATIC, "js", "summary.js"), "utf8"))) fail("SUM-2 (#787): the lede gives the agents at once as a number");
+}
 // RAD-10b: the strip's scale: today, yesterday, then the days of the week, every day back (an empty one too)
 {
   const T = {rsToday: "Today", rsYesterday: "Yesterday"};
@@ -756,6 +764,8 @@ if (unknown.length) { console.error("Settings fields with no entry in mycenter/s
 // request the server builds); those are listed here, and a text that starts with a command keeps its case.
 {
   const FRAGMENTS = new Set([
+    // SUM-2 (#787): inside the Summary's lede
+    "sumParOne", "sumParAbout", "sumParAvg",
     // #522: after "↔ " on a leaf, and after a mark in the map's key
     "mapShares", "mapKey_ask", "mapKey_share", "mapKey_red", "mapKey_term", "mapKey_groups",
     // CARD-27, CARD-28 (#516): after " · " in a map line's tip, and after a build's name

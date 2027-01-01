@@ -2235,6 +2235,7 @@ SUM-2. **How I worked.**
 
 - One sentence says it: agent time, how many times my time it was, how much of it was without me, how many agents worked in parallel on average, and the two hours I was waited for most.
 - That sentence is worded whole in each language, one template with all its parts (another without the time without me when there is none), never pieces glued together (#785).
+- How many agents worked at once is said as one would say it (#787): mostly one at a time under 1.2, about n near a whole n of two or more (within 0.2), else the average with its tenth; the exact number is the card's.
 - Then four numbers: *leverage* (agent time over my time), *agents in parallel* (agent time over the time when at least one agent worked, #567, with the peak of a 10-minute step), *on their own* (with its share of agent time) and *waited for me* (with the wait share and the usual response).
 - Then the day as a strip in 10-minute steps: agents working, agents waiting for me and my time; a week is one strip per day.
 - The strip shows 8:00–23:00, wider when there was work earlier or later.
