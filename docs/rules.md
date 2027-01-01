@@ -2540,6 +2540,13 @@ ASG-23. **Copied only when the clipboard took it** (#772). A task the board can 
         is failed and waits on the session's card, where Copy and Send again copy it again; a task sent again from its
         card that is refused again stays there alone (the new one is cancelled). No word from the page in two minutes:
         unsure, on the card. Codex's text waits in its app's input box: nothing to copy, it is copied.
+ASG-24. **An assignment's life is one table of moves** (#781). Its next state comes from its state and what happened,
+        and from nothing else: queued is typed or taken (delivered), cleared (cancelled) or stranded (failed); copying is
+        copied, refused (failed), silent (unsure) or dropped as a repeat (cancelled); delivered, sent and unsure arrive
+        (working); sent is lost (unsure); working ends or its session goes (done). Done, cancelled, copied and failed
+        never move again, and a move not in the table is refused. One function moves an assignment
+        (`assignments.step`); the others only say what happened. Random orders of the board's operations keep its
+        states, its sessions' cards and queues and the clipboard's store in agreement (`tests/test_assignment_moves.py`).
 
 ## Notifications
 
