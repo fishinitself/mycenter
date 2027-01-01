@@ -22,6 +22,12 @@ function sumPrevBounds(mode, at, now) {
   return {b: prev.slice(0, i + 2), cut};
 }
 function sumNum(x, digits = 1, fixed = false) { return Number(x).toLocaleString(LANG, {maximumFractionDigits: digits, minimumFractionDigits: fixed ? digits : 0}); }
+// SUM-2 (#787): how many agents worked at once, in words as one would say it: mostly one under 1.2; about n when it is
+// near a whole n of two or more (within 0.2); else the average with its tenth. The exact number is the card's
+function sumParWords(x) {
+  const n = Math.round(x);
+  return x < 1.2 ? ["sumParOne"] : n >= 2 && Math.abs(x - n) < 0.2 ? ["sumParAbout", String(n)] : ["sumParAvg", sumNum(x, 1, true)];
+}
 // SUM-4: hours as hours (no days): "45 min", "1,5 h", "82 h"
 function sumDur(sec) {
   const m = Math.round((sec || 0) / 60);
@@ -165,7 +171,7 @@ function sumDraw(b, d) {
   const when = worst && (SUM.mode === "week" ? sumFmtDay(worst.d.date, {weekday: "long"}) + ", " : "") + hh(at) + "–" + hh(new Date(at.getTime() + 2 * 3600e3));
   // SUM-2: one sentence, worded whole in each language (no pieces glued together); the time without me only when there is some
   const lede = el("p", {class: "sum-lede"}, t(S.alone >= 60 ? "sumLede" : "sumLedeShort", sumDur(S.agent), sumNum(S.lever, 1, true),
-    sumDur(S.you), sumDur(S.alone), sumNum(S.parallel, 1, true)), when ? " " + t("sumLedeWait", when) : "");
+    sumDur(S.you), sumDur(S.alone), t(...sumParWords(S.parallel))), when ? " " + t("sumLedeWait", when) : "");
   const pd = SUM.prev && SUM.prev.days.filter(Boolean), P = pd && pd.length ? sumTotals(pd) : null, was = k => P ? P[k] : null;
   const figs = el("div", {class: "sum-figs"},
     sumFig("×" + sumNum(S.lever, 1, true), "", "ag", t("sumLever"), t("sumLeverSub", sumDur(S.agent), sumDur(S.you)), null,
