@@ -1,5 +1,6 @@
+import Session from "./state/session.js";
 import {LANG, t} from "./i18n.js";
-import {$, api, el, gi, sesName} from "./util.js";
+import {$, api, el, gi} from "./util.js";
 import {mapSetFocus} from "./map.js";
 // SUM-1..SUM-5 (#561): the Summary: how I worked with the agents over a day or a week, and on which tasks
 let SUM = {mode: "day", at: null, data: null, all: false, ask: 0};  // SUM-5 (#634): it opens on today; ask: the latest request (#762)
@@ -125,7 +126,7 @@ function sumOpenTask(r) {
 function sumTask(r, max) {
   // its session's name, without the key it begins with; a session the board no longer knows: what its recap said it did
   const known = r.ses && (r.ses.title || r.ses.ai_title || r.ses.first_prompt);
-  const name = (known ? (() => { const n = sesName(r.ses); return r.key && n.startsWith(r.key) ? n.slice(r.key.length).replace(/^[\s:·—-]+/, "") : n; })() : "") || r.task || sesName(r.ses);
+  const name = (known ? (() => { const n = Session.name(r.ses); return r.key && n.startsWith(r.key) ? n.slice(r.key.length).replace(/^[\s:·—-]+/, "") : n; })() : "") || r.task || Session.name(r.ses);
   return el("div", {class: "sum-task", role: "button", tabindex: "0", title: t("sumFocusTip"), onclick: () => sumOpenTask(r),
       onkeydown: ev => { if (ev.key === "Enter") sumOpenTask(r); }},
     el("div", {}, el("span", {class: "sum-key" + (r.key ? "" : " none"), text: r.key || t("sumNoTask")})),
@@ -188,7 +189,7 @@ function sumDraw(b, d) {
   const legend = el("div", {class: "sum-legend"}, el("span", {class: "sum-scale", text: t("sumScale")}), el("span", {}, el("i", {class: "work"}), t("sumLegWork")), el("span", {}, el("i", {class: "wait"}), t("sumLegWait")),
     el("span", {}, el("i", {class: "you"}), t("sumLegYou")));
   const rows = d.tasks || [], max = Math.max(1, ...rows.map(r => r.agent + r.wait)), shown = SUM.all ? rows : rows.slice(0, 7);
-  const top = rows[0], topName = top && (top.key || sesName(top.ses));
+  const top = rows[0], topName = top && (top.key || Session.name(top.ses));
   const tasks = el("section", {}, el("h2", {class: "sum-h2", text: t("sumTasks")}), el("div", {class: "sum-sub", text: top ? t("sumTasksSub", d.worked || 0, topName) : ""}),
     ...shown.map(r => sumTask(r, max)),
     rows.length > shown.length ? el("div", {class: "sum-more"}, el("span", {text: t("sumMore", rows.length - shown.length, sumDur(rows.slice(shown.length).reduce((s, r) => s + r.agent, 0)))}),

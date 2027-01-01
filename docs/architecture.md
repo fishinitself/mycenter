@@ -90,7 +90,7 @@ The packages are layers: `settings` at the bottom; `services`, `rules` and `sess
 
 ## The page (`static/`)
 
-`index.html` holds the markup, the theme set before the first paint and the token. `css/board.css` holds the styles, themes included. The page is native ES modules with no build step (ARCH-9..ARCH-15, G58): `index.html` loads the entry `main.js`, and each script imports from the others exactly the names it uses and exports what they import; nothing of the page's is global. A subject's state goes into a module under `js/state/` (so far `assignments.js`, ASG-21, `notifications.js`, #736, and `radar.js`: the Radar's sources and what is seen, #737), which the scripts import by its name; the session's and the object's presentation models are to follow (G61). The scripts in `js/`, in the order `main.js` starts them (ARCH-14):
+`index.html` holds the markup, the theme set before the first paint and the token. `css/board.css` holds the styles, themes included. The page is native ES modules with no build step (ARCH-9..ARCH-15, G58): `index.html` loads the entry `main.js`, and each script imports from the others exactly the names it uses and exports what they import; nothing of the page's is global. A subject's state goes into a module under `js/state/` (so far `assignments.js`, ASG-21, `notifications.js`, #736, `radar.js`: the Radar's sources and what is seen, #737, `session.js` and `objects.js`: a session and an object as every view sees them, ARCH-20), which the scripts import by its name; the session's and the object's presentation models are to follow (G61). The scripts in `js/`, in the order `main.js` starts them (ARCH-14):
 
 | Script | What it holds |
 |---|---|

@@ -7,10 +7,9 @@ page only gives the direction and the order, and names the issue or epic that tr
 ## Now: the code as the spec says it
 
 The **Gaps** table at the end of `docs/rules.md` lists where the code still differs from the rules; each row has its
-issue. The architecture's own gaps come first:
+issue. To close first:
 
-1. The session's and the object's presentation models as page state modules, with no DOM and no words (G61, #745).
-2. The sources' remaining gaps: CI sources (G41, #620), Codex's live statuses and Codex in a real terminal (G46, #621;
+1. The sources' remaining gaps: CI sources (G41, #620), Codex's live statuses and Codex in a real terminal (G46, #621;
    G48, #622), lists that judge what waits for the user in every source (G51, #623).
 
 ## Next: one board for every source and every agent

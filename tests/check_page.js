@@ -65,6 +65,26 @@ const fnSrc = (file, name) => {
   for (; j < src.length; j++) { if (src[j] === "{") d++; else if (src[j] === "}" && --d === 0) break; }
   return src.slice(i, j + 1);
 };
+// G61 (#745): a state module's API, run here as it runs on the page (its exports made plain, its default returned)
+const stateApi = rel => new Function(fs.readFileSync(path.join(STATIC, "js", "state", rel), "utf8")
+  .replace(/^export default (\w+);\s*$/m, "return $1;").replace(/^export (?=(const|let|function|async function)\b)/gm, ""))();
+const Session = stateApi("session.js"), Objects = stateApi("objects.js");
+// ARCH-20, G61 (#745): the models decide in keys and the session's own words, never in the page's words (ARCH-11)
+{
+  const got = JSON.stringify([Session.state({lane: "me", label: {code: "permission", arg: "Bash"}, entry: {}}),
+    Session.state({lane: "done", entry: {turn_mark: {mark: "💡", words: "Merge **it**"}}}), Session.state({lane: "others", label: {arg: "review"}, entry: {}}),
+    Session.state({lane: "me", label: {code: "question", arg: "x"}, entry: {}}), Session.state({lane: "nope", entry: {}}),
+    Session.why({code: "status", arg: "Pick one"}), Session.why({code: "status"}), Objects.of({type: "pr", refs: [{type: "issue", key: "AB-1"}, {type: "pr", key: "x"}]})]);
+  const want = JSON.stringify([
+    {lane: "me", word: "act_question", words: {key: "why_perm", args: ["Bash"]}, offer: false, icon: null, sign: "", cls: ""},
+    {lane: "done", word: "act_done", words: {text: "Merge it"}, offer: true, icon: "bulb", sign: "💡", cls: "offer"},
+    {lane: "others", word: "act_waits_for", words: {text: "review"}, offer: false, icon: "people", sign: "👥", cls: "waits"},
+    {lane: "me", word: "act_question", words: null, offer: false, icon: null, sign: "", cls: ""},
+    {lane: "done", word: "act_done", words: null, offer: false, icon: null, sign: "", cls: ""},
+    {text: "Pick one"}, null, {type: "pr", open: "rsOpenPr", related: ["AB-1"], issue: false, fix: false, reply: false}]);
+  if (got !== want) fail("G61 (#745): the session's or the object's model decides otherwise:\n" + got + "\n" + want);
+}
+const TS_SRC = "const tsSec = " + Session.sec.toString() + ";\n";  // util.js: tsSec is Session.sec
 // M-0j (#627 K): the one build state, for harnesses that take page functions one by one
 const BUILD_SRC = (() => { const u = fs.readFileSync(path.join(STATIC, "js", "util.js"), "utf8");
   return "\n" + fnSrc("util.js", "buildState") + "\n" + u.match(/^const buildsState = .*$/m)[0] + "\n" + u.match(/^const BUILD_LOOK = .*$/m)[0] + "\n"; })();
@@ -246,7 +266,7 @@ const fail = msg => { console.error(msg); process.exit(1); };
     for (; j < mapJs.length; j++) { if (mapJs[j] === "{") d++; else if (mapJs[j] === "}" && --d === 0) break; } return mapJs.slice(i, j + 1); };
   const lanes = mapJs.slice(mapJs.indexOf("const MAP_LANES"), mapJs.indexOf("\n", mapJs.indexOf("const mapLane")));
   const BOX = "function mapBox(k) { return k.startsWith('s:') ? {w: 360, h: 30} : k.startsWith('g:') ? {w: 150, h: 30} : k.startsWith('f:') ? {w: 200, h: 26} : k === 'r:' ? {w: 130, h: 34} : {w: 300, h: 26}; }";
-  const F = new Function(BOX + lanes + ";" + fnSrc("util.js", "tsSec") + fnSrc("util.js", "sinceOf") + ["mapWhy", "mapModel", "mapFocusModel", "mapInner", "mapArc", "mapTree", "mapFolded", "mapLongest", "mapNextWaiting"].map(fn).join("\n")
+  const F = new Function(BOX + lanes + ";" + TS_SRC + "const Session = {since: " + Session.since.toString().replace(/\bsec\(/g, "tsSec(") + "};" + ["mapWhy", "mapModel", "mapFocusModel", "mapInner", "mapArc", "mapTree", "mapFolded", "mapLongest", "mapNextWaiting"].map(fn).join("\n")
     + "; return {mapFocusModel, mapTree, mapFolded, mapLongest, mapNextWaiting};")();
   const box = new Function(BOX + "; return mapBox;")();
   const sess = (id, lane, since) => ({entry: {id}, lane, status_since: since, tree: {roots: [], groups: {owned: [], mention: [], hidden: []}}});
@@ -454,13 +474,12 @@ const fail = msg => { console.error(msg); process.exit(1); };
   if (!(at[1] < at[2] && at[2] < at[0]) || Math.max(...at.map(Math.abs)) > 22) fail("mapPorts (CARD-21): " + JSON.stringify(pt));
   if (pt[3].da !== 0) fail("mapPorts (CARD-21): a lone line is moved " + JSON.stringify(pt[3]));
   // a focus is named by its name, never by its id
-  const {mapName} = new Function("localStorage", fnSrc("util.js", "sesName") + fnSrc("util.js", "sesKey") + fnSrc("util.js", "sesParts") + fnSrc("util.js", "sesTitle") + "const keyUrl = () => '', tcLabel = x => x;" + fnSrc("util.js", "prRef") + fnSrc("util.js", "prLabel") + fnSrc("util.js", "prName") + fnSrc("util.js", "nodeOf") + (mapJs.match(/^const mapNode = .*$/m) || [""])[0] + "\n" + fn("mapName") + "; return {mapName};")({getItem: () => null});
+  const {mapName} = new Function("localStorage", "Session", "const keyUrl = () => '', tcLabel = x => x;" + fnSrc("util.js", "prRef") + fnSrc("util.js", "prLabel") + fnSrc("util.js", "prName") + fnSrc("util.js", "nodeOf") + (mapJs.match(/^const mapNode = .*$/m) || [""])[0] + "\n" + fn("mapName") + "; return {mapName};")({getItem: () => null}, Session);
   const every = mapModel(ss), named = ["s:a", "o:ABC-1", "s:zz"].map(k => mapName(k, [{...ss[0], name: "Alpha"}, ...ss.slice(1)], every));
   if (JSON.stringify(named) !== JSON.stringify(["Alpha · ABC-1", "ABC-1", ""])) fail("mapName (CARD-28, S-22 #628): " + JSON.stringify(named));
   // S-22 (#628): the headline: Name [key unless the name holds it] [goal unless the name holds it]; first words are not a name
   {
-    const H = new Function("localStorage", fnSrc("util.js", "sesName") + fnSrc("util.js", "sesKey") +
-      fnSrc("util.js", "sesParts") + fnSrc("util.js", "sesTitle") + "; return {sesName, sesTitle};")({getItem: () => null});
+    const H = {sesName: Session.name, sesTitle: Session.title};
     const tree = {roots: [{kind: "task", ref: "PAY-7", children: [{kind: "branch"}]}]};
     const cases = [
       [{entry: {id: "1"}, name: "Ledger cleanup", focus: "Fix the rounding", tree}, "Ledger cleanup · PAY-7 · Fix the rounding"],
@@ -552,7 +571,7 @@ const fail = msg => { console.error(msg); process.exit(1); };
 // M-0, S-22 (#539): one session, one model of who it is: every view takes its name and task from sesName and sesKey
 {
   const pins = {}, ls = {getItem: k => pins[k] ?? null};
-  const {sesName, sesKey} = new Function("localStorage", fnSrc("util.js", "sesName") + fnSrc("util.js", "sesKey") + "; return {sesName, sesKey};")(ls);
+  const {sesName, sesKey} = {sesName: Session.name, sesKey: Session.key};
   const live = {entry: {id: "abcdef1234", title: "t"}, name: "MY CENTER: MyCenter 4.0"}, closed = {sid: "abcdef1234", name: "MyCenter 4.0"};
   const before = [sesName(live), sesName(closed), sesName({entry: {id: "99887766aa"}}), sesName({entry: {id: "x1", title: "a.png"}, board_name: ""})];
   pins["mc.boardPin.abcdef1234"] = "MyCenter 8.0";  // #653: no name pinned in the browser any more: what was kept there is not read
@@ -641,7 +660,7 @@ const fail = msg => { console.error(msg); process.exit(1); };
   const ses = fs.readFileSync(path.join(STATIC, "js", "sessions.js"), "utf8");
   const fn = name => { const i = ses.indexOf("function " + name + "("); let d = 0, j = ses.indexOf("{", i);
     for (; j < ses.length; j++) { if (ses[j] === "{") d++; else if (ses[j] === "}" && --d === 0) break; } return ses.slice(i, j + 1); };
-  const {nowText, nowFromStart} = new Function("const tsSec = x => x ? Date.parse(x) / 1000 : 0;" + fn("nowText") + ";" + ses.match(/^const nowFromStart = .*$/m)[0] + "; return {nowText, nowFromStart};")();
+  const {nowText, nowFromStart} = {nowText: Session.nowText, nowFromStart: new Function(ses.match(/^const nowFromStart = .*$/m)[0] + "; return nowFromStart;")()};
   const text = "Done the first part.\n\nShall I merge it?\n\nThe checks are green.";
   const cases = [[{last_text: text}, "me", "Shall I merge it?"], [{last_text: "Merge it **now?**"}, "me", "Merge it **now?**"],
     [{last_text: text, last_text_ts: "2026-12-01T10:00:00Z", away: "We stopped at the merge.", away_ts: "2026-12-01T10:05:00Z"}, "me", "We stopped at the merge."]];
@@ -903,18 +922,18 @@ for (const lang of langs) {
   const sj = fs.readFileSync(path.join(__dirname, "..", "static", "js", "sessions.js"), "utf8"),
     bj = fs.readFileSync(path.join(__dirname, "..", "static", "js", "board.js"), "utf8");
   if (!/const boardLane = s => s\.lane;/.test(bj)) fail("M-0a (#616): the Board's filter and counts group by the session's lane, as the map's branches do");
-  const at = sj.indexOf("function stateOf"), so = sj.slice(at, sj.indexOf("\n}\n", at));
-  if (!/word = t\(STATE_WORD\[lane\]\)/.test(so) || /s\.activity|label\.snoozed \?|t\(offer \?/.test(so))
+  const mj = fs.readFileSync(path.join(STATIC, "js", "state", "session.js"), "utf8");  // G61: Session.state decides, stateOf words it
+  const at = mj.indexOf("function stateOf"), so = mj.slice(at, mj.indexOf("\n}\n", at)), vw = sj.slice(sj.indexOf("function stateOf"), sj.indexOf("\n}\n", sj.indexOf("function stateOf")));
+  if (!/word: STATE_WORD\[lane\]/.test(so) || !/word = t\(m\.word\)/.test(vw) || /s\.activity|label\.snoozed \?|offer \?/.test(so.replace(/offer \? \{text: offer\}|offer \? \["bulb"|offer \? "offer"/g, "")))
     fail("M-0a (#616): stateOf's word is the status's word (STATE_WORD), never an offer, an activity or a qualifier");
 }
 
-// ARCH-7, M-0d (#626): a row's open word comes from objectOf (the model's type), never from the row's own fields
+// ARCH-7, M-0d (#626): a row's open word comes from Objects.of (the model's type), never from the row's own fields
 {
-  const ib = fs.readFileSync(path.join(__dirname, "..", "static", "js", "inbox.js"), "utf8");
-  const at = ib.indexOf("function objectOf"), body = ib.slice(at, ib.indexOf("\n}\n", at)), rest = ib.replace(body, "");
-  const stray = (rest.match(/"rsOpen(Pr|Issue|Item|Mail|Teams)"/g) || []).filter(x => !/OBJ_OPEN/.test(x));
-  if (/it\.key \? "rsOpenIssue"/.test(ib) || stray.length > 0 && rest.replace(/const OBJ_OPEN = \{[^}]*\}/, "").match(/"rsOpen(Pr|Issue|Item|Mail|Teams)"/))
-    fail("M-0d (#626): a row picks its open word itself: " + stray.join(", "));
+  for (const f of files) {
+    const src = fs.readFileSync(path.join(STATIC, "js", f), "utf8");
+    if (/"rsOpen(Pr|Issue|Item|Mail|Teams)"/.test(src) || /it\.key \? "rsOpenIssue"/.test(src)) fail("M-0d (#626): " + f + " picks an open word itself; Objects.of does");
+  }
 }
 
 {  // M-0e (#627 B, C): whether an object waits for me is waitsForMe (the server's needs_me), in every view
@@ -925,7 +944,7 @@ for (const lang of langs) {
   if (!/renderRecaps\(d\.recaps \|\| \[\], Object\.values\(lanes\)\.flat\(\)\)/.test(js.find(x => x[0] === "board.js")[1])) fail("M-0e (#627 B): Recaps get the raw sessions, not the lanes every view has");
 }
 {  // M-0f (#627 D, E): one since per session, one age format, in every view
-  const {sinceOf} = new Function(fnSrc("util.js", "tsSec") + fnSrc("util.js", "sinceOf") + "; return {sinceOf};")();
+  const {sinceOf} = {sinceOf: Session.since};
   const iso = sec => new Date(sec * 1000).toISOString(), e = last => ({id: "x", last_text_ts: iso(last)});
   const got = [sinceOf({lane: "busy", status_since: 100, entry: e(500)}), sinceOf({lane: "me", status_since: 100, entry: e(500)}),
     sinceOf({lane: "me", status_since: 100, label: {code: "pr_waits"}, entry: e(500)}), sinceOf({lane: "done", status_since: 900, entry: e(500)})];
@@ -936,7 +955,7 @@ for (const lang of langs) {
   if (!fnSrc("inbox.js", "rsAge").includes("ago(")) fail("M-0f (#627 E): the Radar's age is not the one format");
 }
 {  // M-0g (#627 F): one answer whether a recap is current, in Your turn, the card, Recaps and the Radar's menu
-  const {recapFresh} = new Function(fnSrc("util.js", "tsSec") + fnSrc("util.js", "recapFresh") + "; return {recapFresh};")();
+  const {recapFresh} = {recapFresh: Session.recapFresh};
   const iso = sec => new Date(sec * 1000).toISOString(), s = (lane, text, prompt) => ({lane, entry: {last_text_ts: iso(text), last_prompt_ts: prompt ? iso(prompt) : null}});
   const got = [recapFresh(s("me", 100), {at: 103}), recapFresh(s("me", 100), {at: 90}), recapFresh(s("busy", 100), {at: 200}),
     recapFresh(s("me", 100), {at: 300, cutoff: iso(90)}), recapFresh(s("me", 100), {at: 300, cutoff: iso(100)}), recapFresh(s("me", 100, 150), {at: 120}),
@@ -995,14 +1014,14 @@ for (const lang of langs) {
   }
 }
 {  // ARCH-7, M-0o (#627 M): what can be done with an object (an issue session, Fix it, Reply) is objectOf's, in every view
-  const objectOf = new Function("t", "const keyUrl = () => '';" + (fs.readFileSync(path.join(STATIC, "js", "inbox.js"), "utf8").match(/^const OBJ_OPEN = .*$/m) || [""])[0] + "\n" + fnSrc("inbox.js", "objectOf") + "; return objectOf;")(k => k);
+  const objectOf = Objects.of;
   const a = o => { const x = objectOf(o); return [x.issue, x.fix, x.reply].map(Number).join(""); };
   const got = [a({type: "issue", src: "jira", key: "ABC-1"}), a({type: "issue", src: "github", key: "o/r#1"}), a({type: "issue", key: "ABC-2"}),
     a({type: "build", state: "failed"}), a({type: "build", state: "canceled"}), a({type: "chat", src: "teams", to: {chat: "1"}}), a({type: "chat", src: "slack", to: {chat: "1"}}),
     a({type: "chat", src: "teams"})].join(",");
   if (got !== "100,000,100,010,000,001,000,000") fail("M-0o (#627 M): actions " + got);
   for (const f of ["inbox.js", "map.js", "dialogs.js", "board.js"]) {
-    const src = fs.readFileSync(path.join(STATIC, "js", f), "utf8").replace(fnSrc("inbox.js", "objectOf"), "");
+    const src = fs.readFileSync(path.join(STATIC, "js", f), "utf8");
     for (const w of ['name === "builds" && it.state', 'name !== "teams"', 'name === "teams" && it.to', 'it.src === "jira"', '(task.src || "jira") === "jira"', 'x.state === "failed" && x.url'])
       if (src.includes(w)) fail("M-0o (#627 M): " + f + " decides what can be done itself: " + w);
   }
@@ -1010,7 +1029,7 @@ for (const lang of langs) {
 {  // AG-3 (#627): Hand over is offered by the session's caps, and a message's mark on the map by its type, never by a name
   const s = fnSrc("sessions.js", "resumeOrHand");
   if (!s.includes('.includes("handover")') || /agent/.test(s)) fail("AG-3 (#627): resumeOrHand offers Hand over by caps, not by the agent");
-  if (/p\.feed === "(teams|mail)"/.test(fs.readFileSync(path.join(STATIC, "js", "map.js"), "utf8"))) fail("M-0d (#627): the map's message mark comes from objectOf's type");
+  if (/p\.feed === "(teams|mail)"/.test(fs.readFileSync(path.join(STATIC, "js", "map.js"), "utf8"))) fail("M-0d (#627): the map's message mark comes from Objects.of's type");
 }
 {  // CARD-22 (#650): a session's leaf on the map does what its card does: a click goes, ⋯ opens the card's own menu
   const src = fs.readFileSync(path.join(STATIC, "js", "map.js"), "utf8"), at = src.indexOf("class: `mn ms lane-"), leaf = at < 0 ? "" : src.slice(at, src.indexOf("for (const o of m.objs)", at));
@@ -1074,8 +1093,15 @@ for (const f of modules) parsesAsModule(path.join(MODS, f));
 const MODULE = {
   "assignments.js": {name: "Assignments", snapshot: "assignments", ingest: "board.js", gone: ["ASSIGNED", "ASSIGN_MINE", "ASSIGN_FRESH", "assignPut"]},
   "notifications.js": {name: "Notifications", snapshot: null, ingest: null, gone: ["TURN_SEEN", "TURN_NOTES", "turnNews", "NOTE_FRESH"]},  // G56
+  "objects.js": {name: "Objects", snapshot: null, ingest: null, gone: ["objectOf", "OBJ_OPEN"]},  // G61
+  "session.js": {name: "Session", snapshot: null, ingest: null, gone: ["sesName", "sesParts", "sesTitle", "sesKey", "sinceOf", "recapFresh", "nowText", "offerOf"]},  // G61
   "radar.js": {name: "Radar", snapshot: "dismissed", ingest: "board.js", gone: ["PRS", "PR_BY_URL", "MAIL", "CAL", "FEEDS", "DISMISSED", "PENDING"]},  // G57
 };
+// a module's API goes on globalThis under its name in the page's tests (page_seam.mjs): its file name, capitalized, and
+// never a name the language already has (state/object.js would have put its API over Object)
+for (const f of modules) { const n = f[0].toUpperCase() + f.slice(1, -3);
+  if (MODULE[f] && MODULE[f].name !== n) fail(`ARCH-12: static/js/state/${f} is imported as ${MODULE[f].name}; its name is its file's, ${n}`);
+  if (n in globalThis) fail(`ARCH-12: static/js/state/${f} would be ${n}, a name the language already has`); }
 for (const f of modules) if (!MODULE[f]) fail(`ARCH-12: static/js/state/${f} has no row in check_page's MODULE (its name, field, who hands it, old names)`);
 const pages = Object.fromEntries(files.map(f => [f, fs.readFileSync(path.join(STATIC, "js", f), "utf8")]));
 for (const [m, own] of Object.entries(MODULE)) {
@@ -1097,8 +1123,9 @@ for (const f of modules) {
   const ui = src.match(/\b(document|window|localStorage|sessionStorage|fetch|api|t|I18N|toast|setTimeout|setInterval|requestAnimationFrame|el|\$)\s*[(.\[]/);
   if (ui) fail(`ARCH-11: static/js/state/${f} uses ${ui[1]}: a module holds no DOM, words, network, storage or timers`);
   const mine = new Set([...src.matchAll(/\b(?:const|let|var|function)\s+([\w$]+)/g)].map(x => x[1]));  // its own names hide the scripts'
+  for (const d of src.matchAll(/\b(?:const|let|var)\s*[\[{]([^\]}=]*)[\]}]\s*=/g)) for (const n of d[1].match(/[\w$]+/g) || []) mine.add(n);  // and its destructured ones
   for (const [cf, csrc] of Object.entries(pages)) for (const name of [...csrc.matchAll(/^(?:const|let|var|function|async function)\s+([\w$]+)/gm)].map(x => x[1]))
-    if (name.length > 2 && !mine.has(name) && new RegExp("(^|[^\\w$.])" + name.replace("$", "\\$") + "\\b").test(src)) fail(`ARCH-10: static/js/state/${f} uses ${name} of ${cf}`);
+    if (name.length > 2 && !mine.has(name) && new RegExp("(^|[^\\w$.])" + name.replace("$", "\\$") + "\\b(?!\\s*:[^:])").test(src)) fail(`ARCH-10: static/js/state/${f} uses ${name} of ${cf}`);
 }
 // ARCH-14: index.html loads one script from a file, the entry module main.js (beside it only its inline scripts: the
 // theme before the first paint, the token); main.js starts the page's scripts in this order, after every module ran

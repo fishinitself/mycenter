@@ -845,7 +845,7 @@ try {
     const s = {entry: {id: "hd1", color: "blue", first_prompt: "Hi Ann, can you look?"}, name: "Ledger cleanup", focus: "Fix the rounding", tty: "vthd",
       lane: "done", label: {code: "ready"}, status_since: Date.now() / 1000 - 60,
       tree: {roots: [{kind: "task", ref: "PAY-7", children: [{kind: "branch"}]}], groups: {owned: [], mention: [], hidden: []}}};
-    const want = sesTitle(s), box = document.createElement("div"); box.style.width = "1200px"; document.body.append(box);
+    const want = Session.title(s), box = document.createElement("div"); box.style.width = "1200px"; document.body.append(box);
     try {
       const row = liveCard(s), board = [row.querySelector(".board-identity strong").textContent,
         [...row.querySelectorAll(".board-identity .board-context a, .board-identity .board-context span")].map(n => n.textContent).find(x => x === "PAY-7"),
@@ -856,7 +856,7 @@ try {
       const recap = rc.querySelector(".rc-name").textContent;
       rc.dataset.sig = ""; renderRecaps([], []);
       OPEN.add("hd1"); const card = liveCard(s).querySelector(".top .name"); OPEN.delete("hd1");  // #627 A: the open card too
-      const cardOk = card.textContent === sesParts(s).name && card.title === want;
+      const cardOk = card.textContent === Session.parts(s).name && card.title === want;
       return [want, board === want, leaf === want, recap === want, waitName(s) === want, cardOk].join("|");
     } finally { box.remove(); MAPV.root = null; MAPV.nodes.clear(); MAPV.shown = {}; MAP.pos = null; Object.assign(MAPF, {key: null, hist: [], tty: undefined, view: null}); }
   })()`, "one headline");

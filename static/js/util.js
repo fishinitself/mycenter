@@ -1,3 +1,4 @@
+import Session from "./state/session.js";
 import {CFG} from "./cfg.js";
 import {LANG, t} from "./i18n.js";
 const COLORS = {red:"#d6452f",blue:"#3a6fc4",green:"#2f9d57",yellow:"#d4a514",purple:"#8a4fd0",orange:"#e07b22",pink:"#e0529c",cyan:"#1fa6b8"};
@@ -102,40 +103,6 @@ function el(tag, props = {}, ...kids) {
 function dotsBtn(cls, open) {
   return el("button", {class: "icon dots " + cls, title: t("cardMenuTip"), "aria-label": t("cardMenuTip"), onclick: ev => { ev.stopPropagation(); ev.preventDefault(); open(ev.currentTarget); }}, gi("dots"));
 }
-// S-22 (#628): its name: the agent's name (one that is a file or a picture, cleaned by the server:
-// board_name), else its goal, else its first words, else its id. First words are not a name: an agent's name that
-// is only the start of the first request gives way to the goal. x: a live session, a closed one ({sid, name}), an entry
-function sesName(x) {
-  if (!x) return "";
-  const e = x.entry || x, id = e.id || x.sid || "";
-  const first = String(e.first_prompt || "").replace(/\s+/g, " ").trim(), low = first.toLowerCase();
-  const own = String(x.board_name ?? (x.name || e.title || e.ai_title || x.title || "")).replace(/^MY CENTER:\s*/, "").trim();
-  const firstWords = n => !!first && low.startsWith(n.replace(/\s+/g, " ").replace(/…$/, "").trim().toLowerCase());
-  const goal = String(x.focus || x.task || "").trim();  // a recap's task is its goal
-  return (own && !firstWords(own) ? own : goal || own) || first.slice(0, 60) || id.slice(0, 8);
-}
-// S-22 (#628): a session's headline everywhere: Name [key, unless the name holds it] [goal, unless the name holds it];
-// where room is short the goal goes first, then the key, never the name. The one place a headline is made.
-function sesParts(x) {
-  if (!x) return {name: "", key: "", goal: ""};
-  const name = sesName(x), low = name.toLowerCase();
-  const lead = String(x.task || x.name || x.entry?.title || "").match(/^\s*([A-Z][A-Z0-9]*-\d+)\b/);
-  const key0 = (x.entry && (x.tree || x.linked) ? sesKey(x) : "") || (lead ? lead[1] : "");
-  const has = k => new RegExp("(^|[^A-Za-z0-9-])" + k.replace(/[-]/g, "\\-") + "($|[^0-9])", "i").test(name);
-  const key = key0 && !has(key0) ? key0 : "";
-  let goal = String(x.focus || x.task || "").replace(/\s+/g, " ").trim();
-  if (key0) goal = goal.replace(new RegExp("^" + key0 + "[\\s:—–-]*", "i"), "");
-  if (goal && low.includes(goal.toLowerCase())) goal = "";
-  return {name, key, goal};
-}
-function sesTitle(x, short) { const p = sesParts(x); return [p.name, p.key, short ? "" : p.goal].filter(Boolean).join(" · "); }
-// its task: the key it took (take_key), else the key its name begins with among its own tasks, else its own task
-// with a branch, else its first own task. Mentions never choose (CARD-41)
-function sesKey(s) {
-  const roots = [...(s.tree?.roots || []), ...(s.tree?.groups?.done || [])], tasks = roots.filter(n => n.kind === "task");
-  const lead = ((s.name || s.entry?.title || "").match(/^\s*([A-Z][A-Z0-9]*-\d+)\b/) || [])[1];
-  return s.linked?.[0] || (lead && tasks.find(n => n.ref === lead) ? lead : "") || (tasks.find(n => n.children?.some(c => c.kind === "branch")) || tasks[0])?.ref || "";
-}
 function toast(msg) {  // a message at the bottom: it rises in, stays 4 s and fades out (each theme draws its own)
   const t = $("toast"); t.textContent = msg; t.classList.remove("show"); void t.offsetWidth; t.classList.add("show");
   clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), 4000);
@@ -169,22 +136,7 @@ function ago(sec) {
   const h = Math.floor(m / 60); if (h < 48) return h + " " + t("h") + (h < 10 && m % 60 ? " " + (m % 60) + " " + t("min") : "");
   return Math.floor(h / 24) + " " + t("d");
 }
-function tsSec(iso) { return iso ? Date.parse(iso) / 1000 : 0; }
-// M-0f (#627 D): since when a session is in its state, one answer for the Board, its card, the map and Your turn: a
-// working one since its turn began; one that waits for me for an object (a PR, a question, a mail) since that object
-// came; else since its last words or its state's start, whichever is later
-function sinceOf(s) {
-  if (s.lane === "busy" || /_waits$/.test((s.label || {}).code || "")) return s.status_since || 0;
-  return Math.max(s.status_since || 0, tsSec((s.entry || {}).last_text_ts));
-}
-// M-0g (#627 F): whether a session's recap is current, one answer for Your turn, its card, Recaps and the Radar's menu:
-// the session is not working, and the recap read its last words (its cutoff; else it came after them) and nothing
-// was said or asked since
-function recapFresh(s, rc) {
-  if (!s || !rc || s.lane === "busy") return false;
-  const e = s.entry || {}, read = rc.cutoff ? tsSec(rc.cutoff) + 1 : (rc.at || 0) + 5;
-  return Math.max(tsSec(e.last_text_ts), tsSec(e.last_prompt_ts)) <= read;
-}
+const tsSec = iso => Session.sec(iso);  // G61: one reading of a time, the session model's
 function keyUrl(k) {
   const p = k.split("-")[0], b = CFG.issue_bases;
   if (CFG.key_routes && CFG.key_routes[p]) return CFG.key_routes[p] + "/browse/" + k;
@@ -553,8 +505,8 @@ const mD = m => ({did: "m:" + m.id, dsig: ""});
 // a list's row as the Radar marks and dismisses it: its id, its version, and whose attention it is (the source's item)
 const fD = (name, it) => ({did: "f:" + name + ":" + it.id, dsig: it.sig || "", attn: [it.kind, it.id, it.key + " " + it.title, name]});
 function startUtil() { wireChipMenu(); }
-export {startUtil, $, actToast, CAT_COLOR, whoList, ago, api, askText, assignWord, boardVersion, BUILD_LOOK, buildsState, buildState,
-  carriedTree, catDot, CHIP_MENU, chipMenu, chipWrap, closeChipMenu, colorOf, COLORS, dotsBtn, el, every, fD, gi,
-  holdFocus, icon, keepMenu, keyUrl, legendPick, link, mailWhen, mD, md, menuRow, nodeOf, otherAgent, placeChipMenu,
-  popMenu, PR_ST, prCatLabel, prD, prLabel, prName, prReason, prRef, recapFresh, renameBtn, sesKey, sesName,
-  sesParts, sesTitle, sinceOf, srcName, taskId, tcCounts, tcLabel, tcStyle, toast, tsSec, waitsForMe, xBtn};
+export {startUtil, $, actToast, CAT_COLOR, whoList, ago, api, askText, assignWord, boardVersion, BUILD_LOOK,
+  buildsState, buildState, carriedTree, catDot, CHIP_MENU, chipMenu, chipWrap, closeChipMenu, colorOf, COLORS, dotsBtn,
+  el, every, fD, gi, holdFocus, icon, keepMenu, keyUrl, legendPick, link, mailWhen, mD, md, menuRow, nodeOf,
+  otherAgent, placeChipMenu, popMenu, PR_ST, prCatLabel, prD, prLabel, prName, prReason, prRef, renameBtn, srcName,
+  taskId, tcCounts, tcLabel, tcStyle, toast, tsSec, waitsForMe, xBtn};

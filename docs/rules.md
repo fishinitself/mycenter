@@ -2869,6 +2869,13 @@ ARCH-16. **Each document has one job.** `docs/rules.md` says what the board does
         (`tests/test_spec.py`); `docs/architecture.md` describes how it is built and how data flows; Issues hold defects
         and work to do; `CLAUDE.md` says how to work on the code and points to these rules; `docs/ROADMAP.md` says what
         comes next and in which order, and names the issues that track it instead of holding work items (#739).
+ARCH-20. **A session and an object are decided once, in page state modules** (G61, #745). `state/session.js`
+        (`Session`) says who a session is (its name, headline and task), since when it is in its state, whether its
+        recap is current, what its card says now, why it waits for me and its state (the word's key, what it offers or
+        waits for, its sign); `state/objects.js` (`Objects`) says what an object is (its type, the key of its open word, the
+        tasks it names) and what can be done with it (an issue session, Fix it, Reply). They answer in message keys
+        with their arguments, or in the session's own words, never in the page's words (ARCH-11); the views only word
+        them (`stateOf`, `meWhy`, the related links) and none keeps a model of its own (ASG-21).
 
 ## Gaps
 
@@ -2884,4 +2891,3 @@ G1–G40, G42 (the security rules, epic #207), G44 (the agent layer: the page by
 | G48 | AG-6, CX-9 | Codex sessions in Terminal and tmux are tested up to the driver's call (the command line it gets), not in a real terminal; iTerm2 was checked by hand (#379) | #622 |
 | G50 | SRC-13 | Gitea and Teams are not list sources yet: Gitea's issues and pull requests, Teams' message search (#468) | #468 |
 | G51 | SRC-13 | A list judges what waits for me only in Jira's and GitHub's items and in the pull requests the board reads (SRC-14): Slack's and Linear's items, GitLab's issues and the pull requests the board does not read have no judgment yet; only Jira, GitHub, Slack, Linear and GitLab offer ready-made choices (Bitbucket's projects and repositories not yet) | #623 |
-| G61 | ARCH-9, ARCH-11 | The session's and the object's presentation models (`sesKey`, `sesName`, `stateOf`, `objectOf`, …) still sit in the views' scripts (the views' import cycle is gone, ARCH-19): the end state is state modules with no DOM and no words | #745 |
