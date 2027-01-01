@@ -2989,6 +2989,7 @@ ARCH-16. **Each document has one job.**
 
 - `docs/rules.md` says what the board does now, every rule tied to a test (`tests/test_spec.py`); `docs/architecture.md` describes how it is built and how data flows; Issues hold defects and work to do; `CLAUDE.md` says how to work on the code and points to these rules; `docs/ROADMAP.md` says what comes next and in which order, and names the issues that track it instead of holding work items (#739).
 - A rule reads as a list (#783): its ID line holds the ID, the bold title and its first sentence; under it, one sentence per bullet, a list inside it nested under the sentence that opens it, a table as its own lines; a blank line between rules, and no line of a rule wrapped onto the next.
+- `docs/ROADMAP.md` says where each part stands, in one of four words (Stable, Beta, Preview, Partial), and what is left of a Partial or Preview one names its gap or issue (#799).
 
 ARCH-20. **A session and an object are decided once, in page state modules** (G61, #745).
 

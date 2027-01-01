@@ -1,7 +1,7 @@
 """ARCH-1..ARCH-3, ARCH-8 (docs/rules.md, Architecture): who may import whom. The packages are layers; a module imports only from its own
 package and the layers below it, never the board (the package mycenter/board/) or server.py. An import against the layers fails; a part of the config
 another module owns registers its check with confgate instead of confgate importing it."""
-import ast, os, unittest
+import ast, os, re, unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # what each package may import, apart from itself
@@ -203,6 +203,15 @@ class Docs(unittest.TestCase):
         self.assertNotRegex(roadmap, r"(?m)^\s*[-*] \[[ xX]\]", "a work item goes to Issues")
         self.assertNotRegex(roadmap, r"(?mi)^(#+ *)?done\b|^\s*done:", "what was done is in git and the CHANGELOG")
         self.assertRegex(roadmap, r"#\d+", "the steps it tracks name their issues")
+        # ARCH-16 (#799): each part says where it stands, in one of four words, and what is left names its gap or issue
+        table = re.search(r"## Where each part stands\n(.*?)\n## ", roadmap, re.S)
+        self.assertTrue(table, "the roadmap says where each part stands")
+        rows = [r.split("|")[1:-1] for r in table.group(1).splitlines() if r.startswith("| ") and "---" not in r][1:]
+        self.assertGreater(len(rows), 5)
+        for part, status, left in rows:
+            self.assertRegex(status.strip(), r"^(Stable|Beta|Preview|Partial)\b", part)
+            if status.strip() in ("Partial", "Preview"):
+                self.assertRegex(left, r"#\d+", part + ": what is left names its issue")
         for doc in (("CLAUDE.md",), ("README.md",), ("docs", "rules.md")):
             with open(os.path.join(ROOT, *doc), encoding="utf-8") as f:
                 text = f.read()
