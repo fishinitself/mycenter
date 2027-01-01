@@ -188,6 +188,10 @@ class Page(unittest.TestCase):
             full = page.view([0, DAY, 2 * DAY])
             self.assertEqual([x["agent"] for x in full["days"]], [2 * H, 2 * H])
             self.assertEqual((len(full["tasks"]), full["worked"]), (2, 1))  # SUM-7: a session row is no task worked on, in both lines
+            # SUM-2 (#794): the period's response is the server's answer; the days' lists of responses stay on the server
+            self.assertIn("resp", full)
+            self.assertIn("resp", page.view([0, DAY, 2 * DAY], DAY + 11 * H, False))
+            self.assertFalse(any("resps" in x for x in full["days"] if x))
             part = page.view([0, DAY, 2 * DAY], DAY + 11 * H, False)
             self.assertEqual(([x["agent"] for x in part["days"]], part["tasks"]), ([2 * H, H], []))
             self.assertEqual([x["agent"] for x in page.view([0, DAY, 2 * DAY], 6 * H, False)["days"]], [H])
@@ -196,5 +200,29 @@ class Page(unittest.TestCase):
             self.assertIsNone(page.cut_of(bad, [0, DAY]), bad)
 
 
+
+class Period(unittest.TestCase):
+    def test_the_usual_response_over_a_period(self):
+        """SUM-2 (#794): the period's median of every response, not the median of the days' medians: nine one-minute
+        answers on Monday and one of an hour on Tuesday is a minute; an even count takes the middle two's mean."""
+        mon = {"resps": [60] * 9, "resp": 60}
+        tue = {"resps": [3600], "resp": 3600}
+        self.assertEqual(summary.resp_of([mon, tue, None]), 60)
+        self.assertEqual(summary.resp_of([{"resps": [60, 120]}, {"resps": [600, 3000]}]), 360)
+        self.assertIsNone(summary.resp_of([None, {"resps": []}]))
+
+    def test_the_foot_says_how_my_time_is_counted(self):
+        """SUM-1 (#795): the Summary's foot says how my time is estimated as the server counts it (LEAD before each
+        message, up to CREDIT after it), in every language; never the old "within 20 minutes, one visit"."""
+        import os, re
+        src = open(os.path.join(os.path.dirname(__file__), "..", "static", "js", "i18n.js"), encoding="utf-8").read()
+        feet = re.findall(r'sumFoot: "([^"]*)"', src)
+        self.assertEqual(len(feet), 4)
+        for f in feet:
+            nums = re.findall(r"\b\d+\b", f)
+            self.assertEqual(nums, [str(summary.LEAD // 60), str(summary.CREDIT // 60)], f)
+
+
 if __name__ == "__main__":
     unittest.main()
+

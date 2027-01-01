@@ -81,9 +81,13 @@ def view(bounds, cut=None, with_tasks=True):
         dict(i, kind="human", end=now, open=True) for i in raw
         if i["end"] is None and i.get("open") == "human" and i["sid"] in live and a <= i["start"] < now < b]
     out_days = [summary.day(ivs, prompts, x, y, now) for x, y in zip(bounds, bounds[1:])]
+    resp = summary.resp_of(out_days)  # SUM-2 (#794): the period's own median, from every response
+    for d in out_days:
+        if d:
+            d.pop("resps", None)
     workdays = [(d["w0"], d["w1"]) for d in out_days if d and d["w0"] is not None]
     if not with_tasks:
-        return {"days": out_days, "tasks": [], "worked": 0, "prs": len(prs)}
+        return {"days": out_days, "tasks": [], "worked": 0, "prs": len(prs), "resp": resp}
     st = actions.load_state()
     links, titles = actions.task_links(st), st.get("titles", {})
     with base.INDEX.lock:
@@ -110,4 +114,4 @@ def view(bounds, cut=None, with_tasks=True):
                          ses={"id": lead, "title": titles.get(lead) or names.get(lead) or (e and e.title) or None,
                               "ai_title": e and e.ai_title or None,
                               "first_prompt": ((e and e.first_prompt) or "")[:60]}))
-    return {"days": out_days, "tasks": rows, "worked": sum(1 for r in rows if r.get("key")), "prs": len(prs)}  # SUM-7: tasks worked on, once
+    return {"days": out_days, "tasks": rows, "worked": sum(1 for r in rows if r.get("key")), "prs": len(prs), "resp": resp}  # SUM-7: tasks worked on, once

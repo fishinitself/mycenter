@@ -2218,12 +2218,13 @@ SUM-1. **Numbers.**
 - *Agent time*: the work and tool spans of every session (ACT-2), each counted once.
 - *My time*: an estimate from my prompts to any agent (#567): 2 minutes before each prompt (writing it), and of the gap after it a credit `min(gap, 10 min × (1 − e^(−gap / 8 min)))`, the last prompt the full 10 minutes (reading, thinking); overlaps count once.
 - It is smooth: a minute more between prompts never changes my time by more than a minute.
+- The note under the page says so as the server counts it, as an estimate: reading or reviewing without a prompt is not in it (#795).
 - *On their own*: agent time outside my time.
 - My *workday* runs from my first prompt of the day to my last; a day with no prompt has none.
 - *Waited for me*: the human waits (ACT-2) inside my workday, in agent-hours; a wait outside it is not mine to answer.
 - On today, a live session's wait for me still open counts up to now and stretches my workday to now: what waits for me right now is in it, not only what I have answered (the user's choice); it has no response time yet, and other days never count an open one.
 - The *wait share*: those waits over agent time plus waits, both inside my workdays, so days with more or fewer agents compare; the wall time when at least one agent waited is its tip.
-- *Response*: the median of the human waits that ended in my workday, under 4 hours.
+- *Response*: the median of the human waits that ended in my workday, under 4 hours; over a week, the median of all of them, never a median of the days' medians (#794).
 - A day with agent work or a prompt of mine is shown, a day of agents alone too.
 
 SUM-1a. **The peak** (#667) is the most agents that worked at one moment (subagents too, ACT-2a), not the highest 10-minute step of the chart: four agents together for three minutes peak at 4 though their step averages less than 2.
