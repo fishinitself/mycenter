@@ -148,6 +148,14 @@ class Codex(Agent):
         blind = self.blind()
         recent = now - float(self.settings().get("live_hours") or 8) * 3600
         free = sorted(ttys, key=lambda t: -(t[3] or 0))  # the newest process first
+        # CX-6a (#789): a terminal that names its thread (codex resume <id>) is that thread's, before any thread looks for
+        # one by its folder: a newer thread of the same folder, its own terminal gone, never takes it
+        named = {}
+        for t in threads:
+            x = next((x for x in free if t.get("id") and t["id"] in _args(x[4])), None)
+            if x and t.get("originator") != DESKTOP:
+                named[t["id"]] = x
+                free.remove(x)
         out = []
         st = actions.load_state()
         left, colors = st.get("codex_left") or {}, st.get("codex_colors") or {}
@@ -169,10 +177,11 @@ class Codex(Agent):
             desktop = t.get("originator") == DESKTOP
             tty = None
             if not desktop:  # its own id on the command line (codex resume <id>), else the newest one in its folder
-                tty = next((x for x in free if sid in _args(x[4])), None) or \
-                    next((x for x in free if _same(_folder(x), t.get("cwd"))), None)
-                if tty:
-                    free.remove(tty)
+                tty = named.get(sid)
+                if not tty:
+                    tty = next((x for x in free if _same(_folder(x), t.get("cwd"))), None)
+                    if tty:
+                        free.remove(tty)
             if not desktop and not tty and status == "idle":
                 continue  # CX-6: a command line session whose terminal is gone has ended
             if not tty and (t.get("updatedAt") or 0) < recent:
