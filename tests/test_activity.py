@@ -51,6 +51,36 @@ class Activity(unittest.TestCase):
     def spans(self, **kw):
         return [(i["kind"], i["start"], i["end"]) for i in self.store.intervals(**kw)]
 
+    def test_a_range_reads_only_its_logs(self):
+        """ACT-14 (#797): a read of a range gives what an unbounded read gives in it, and takes from SQLite only the
+        logs that reach it: 90 days of 100 000 events, a week read holds a twelfth of them."""
+        import random
+        rnd, day, rows, logs = random.Random(7), 86400, [], []
+        kinds = ["started", "tool", "result", "completed", "started", "human", "started", "gap"]
+        for n in range(1000):  # a session a log, over 90 days; some logs last days (a wait for me over a weekend)
+            path, t = f"/p/{n}.jsonl", rnd.uniform(0, 90 * day)
+            logs.append((path, "claude" if n % 2 else "codex", f"s{n}", "", 0, 0, 0, b""))
+            for i in range(100):
+                k = kinds[rnd.randrange(len(kinds))]
+                t += rnd.expovariate(1 / 60) if rnd.random() > 0.002 else 3 * day
+                rows.append((path, i, 0, t, k, "c" if k in ("tool", "result") else None))
+        with self.store.db:
+            self.store.db.executemany("INSERT INTO logs VALUES(?,?,?,?,?,?,?,?)", logs)
+            self.store.db.executemany("INSERT INTO events VALUES(?,?,?,?,?,?)", rows)
+        a, b = 60 * day, 67 * day
+        clip = lambda xs: [x for x in xs if x["start"] is not None and x["start"] < b and (x["end"] or x["start"]) > a
+                           or x["kind"] == "gap" and x["start"] is not None and a <= x["start"] < b]
+        every = self.store.intervals()
+        want = [dict(i, start=max(i["start"], a), end=min(i["end"], b) if i["end"] is not None else None)
+                for i in clip(every)]
+        key = lambda i: (i["start"], i["path"], i["offset"], i["kind"])  # spans clipped to a tie at a: any order
+        got = self.store.intervals(start=a, end=b)
+        self.assertEqual(sorted(got, key=key), sorted(want, key=key))
+        self.assertEqual([i["start"] for i in got], sorted(i["start"] for i in got))
+        self.assertEqual(self.store.events(start=a, end=b), [e for e in self.store.events() if e["at"] is not None and a <= e["at"] < b])
+        _, read = self.store._read(None, a, b)
+        self.assertLess(len(list(read)), len(rows) / 6)
+
     def test_both_agents(self):
         self.write(self.a, (1, user()), (2, assistant("Proceed?")), (4, user()),
                    (6, user("[Request interrupted by user]")))
