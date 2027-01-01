@@ -1,6 +1,6 @@
 """CX-1..CX-7 (#263): Codex's sessions on the board, read only. Nothing here needs the codex command or Codex's own
 files: the app-server is a stand-in (a child on stdio, a daemon on a unix socket), the rollouts are written here."""
-import base64, copy, hashlib, json, os, re, shlex, socket, struct, sys, tempfile, threading, time, unittest
+import base64, copy, hashlib, json, os, re, shlex, socket, struct, subprocess, sys, tempfile, threading, time, unittest
 from datetime import datetime
 from unittest import mock
 
@@ -909,6 +909,18 @@ if __name__ == "__main__":
 class Helper(Base):
     """CX-13..CX-15: each agent's conversations to its own helper; Codex's helper with nothing of the user's; one gate
     per helper; no Teams text to Codex."""
+
+    def setUp(self):
+        super().setUp()
+        from mycenter.services import modelgate
+        modelgate._states.clear()  # ARCH-21 (#801): the gates as a fresh board has them, whatever ran before
+
+    def test_after_a_closed_gate_elsewhere(self):
+        """ARCH-21 (#801): these tests pass after a test of another module that closed the model's gate (its call timed out)."""
+        r = subprocess.run([sys.executable, "-m", "unittest", "test_sessions.Handoff.test_run_and_fallback",
+                            "test_codex.Helper.test_one_gate_each", "test_codex.Helper.test_recaps_never_mix"],
+                           cwd=os.path.dirname(os.path.abspath(__file__)), capture_output=True, text=True, timeout=300)
+        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
 
     def test_the_command(self):
         """CX-14: nothing kept, nothing of the user's, its tools off, the prompt on stdin."""

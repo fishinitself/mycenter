@@ -409,6 +409,8 @@ class Handoff(unittest.TestCase):
     def test_run_and_fallback(self):
         from unittest import mock
         from mycenter.sessions import handoff
+        from mycenter.services import modelgate
+        self.addCleanup(modelgate._states.clear)  # #801: its timed-out call closes the gate; the next module finds it open
         ok = subprocess.CompletedProcess([], 0, json.dumps({"result": "Why ABC-1 exists."}), "")
         with mock.patch.object(handoff.subprocess, "run", return_value=ok) as run:
             handoff._jobs[("s1", "ABC-1")] = {"state": "running", "started": time.time()}
