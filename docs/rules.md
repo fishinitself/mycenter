@@ -485,6 +485,7 @@ S-19. What a bulk or new start will do is said before it does it, and what it di
 
 - The new session's window sums up where it opens (its own new place, a folder, or none chosen yet), its name, its task and the keys that come with it, and what it starts with.
 - "Close all" lists the sessions that close now, those that close when Claude finishes (busy, or with something queued), those that leave the board and stay in the Claude app (S-20), and those that stay open (the board can't close them: no tab, not the app).
+- Close all closes a session only on today's facts (ARCH-22, #814): never on a status its agent last gave (stale), never while a task is still going to it (the outbox), and a session missing from a blind agent's list stays on its list, not known to be gone.
 - "Switch on" says how many opened of how many, how many still wait their turn, and each that failed and why (its folder gone, the app did not open it, an error), with "Open it" again (a gone folder: the window that makes it again).
 
 S-19a. **Close all and a session that waits on a process** (#599, M-0b).
