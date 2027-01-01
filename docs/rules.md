@@ -2996,6 +2996,11 @@ ARCH-20. **A session and an object are decided once, in page state modules** (G6
 - `state/session.js` (`Session`) says who a session is (its name, headline and task), since when it is in its state, whether its recap is current, what its card says now, why it waits for me and its state (the word's key, what it offers or waits for, its sign); `state/objects.js` (`Objects`) says what an object is (its type, the key of its open word, the tasks it names) and what can be done with it (an issue session, Fix it, Reply).
 - They answer in message keys with their arguments, or in the session's own words, never in the page's words (ARCH-11); the views only word them (`stateOf`, `meWhy`, the related links) and none keeps a model of its own (ASG-21).
 
+ARCH-21. **A test passes in any order** (#801).
+
+- A test that changes the board's shared state (the model's gates, caches) puts it back, and a test that reads it starts from a fresh board's state, whatever ran before.
+- A check runs the test that once leaked (a timed-out call closing the gate) before the tests it broke.
+
 ## Gaps
 
 Where sources differ today; each is a candidate for the next piece of work.
