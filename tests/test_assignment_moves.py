@@ -217,5 +217,40 @@ class Moves(unittest.TestCase):
         self.assertEqual(moves - seen, set(), "moves the random lives never made")
 
 
+class Turns(unittest.TestCase):
+    def test_copying_after_a_long_stop(self):
+        """ASG-23a (#791): a paste the page never answered about, with the board stopped for days, is unsure at the
+        next look (on the session's card), not copying for ever."""
+        st = {}
+        a = A.make(st, "s1", "claude", "paste", "Fix it", now=T0)
+        A.advance(st, {}, T0 + 3 * 86400)
+        self.assertEqual(a["state"], A.UNSURE)
+        self.assertNotIn("copying", st)
+        self.assertEqual([x["asg"] for x in st["stranded"]["s1"]], [a["id"]])
+
+    def test_a_later_turns_mark_is_not_its_own(self):
+        """ASG-25 (#792): a task's mark is the one of its own turn, made before the session's next prompt: a later
+        prompt's ✅ is not its; its turn ended there, its mark not known. Live and closed alike."""
+        e = lambda *prompts, mark=None: {"prompts": [[ts, core.prompt_key(t)] for ts, t in prompts],
+                                         **({"turn_mark": {"mark": "✅", "since": mark}} if mark else {})}
+        for live in (True, False):
+            st = {}
+            a = A.make(st, "s1", "claude", "codex", "A", now=T0)
+            log = e((T0 + 60, "A"), (T0 + 120, "B"), mark=T0 + 180)  # A taken, B sent, B's turn ended with ✅
+            sess = {"s1": {"status": "idle", "entry": log}} if live else {}
+            A.advance(st, sess, T0 + 240, closed=None if live else (lambda s: log))
+            if live:  # arrived on the first look; the next sees B's prompt after it
+                A.advance(st, sess, T0 + 241)
+            self.assertEqual((a["state"], a.get("mark")), (A.DONE, None), "live" if live else "closed")
+        # its own mark, before the next prompt, is its
+        st = {}
+        a = A.make(st, "s1", "claude", "codex", "A", now=T0)
+        log = e((T0 + 60, "A"), (T0 + 200, "B"), mark=T0 + 150)
+        A.advance(st, {}, T0 + 240, closed=lambda s: log)
+        self.assertEqual((a["state"], a["mark"]), (A.DONE, "✅"))
+        self.assertEqual(A.mark_of(log, T0 + 60), "✅")
+        self.assertIsNone(A.mark_of(log, T0 + 200))
+
+
 if __name__ == "__main__":
     unittest.main()

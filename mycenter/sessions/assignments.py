@@ -261,8 +261,9 @@ def _ts(v):
 def watchable(a, now):
     """ASG-11: an assignment its session's turns can still move: working, or handed over or sent within RECENT (one
     with no word back for a day is left as it is: nothing will confirm it now). ASG-22a (#768): an unsure one is
-    watched as long as it is unsure: it waits for the user, and its prompt showing up late still settles it."""
-    return a["state"] in (WORKING, UNSURE) or (a["state"] in WATCH and now - a["history"][-1][1] < RECENT)
+    watched as long as it is unsure: it waits for the user, and its prompt showing up late still settles it. ASG-23a
+    (#791): a copying one too, however old (a board stopped for the weekend): the page's silence makes it unsure."""
+    return a["state"] in (WORKING, UNSURE, COPYING) or (a["state"] in WATCH and now - a["history"][-1][1] < RECENT)
 
 
 def advance(st, live, now=None, blind=frozenset(), closed=None):
@@ -301,9 +302,8 @@ def advance(st, live, now=None, blind=frozenset(), closed=None):
                 taken = {x.get("prompt_at") for x in lst if x is not a and x["sid"] == a["sid"]}
                 p = prompt_of(a, e, taken, since)
                 if p:
-                    m = e.get("turn_mark") or {}
                     arrived(st, a, p, now)
-                    a["mark"] = m["mark"] if m.get("mark") and _ts(m.get("since") or 0) >= p else None
+                    a["mark"] = mark_of(e, p)
                     step(a, "ended", now)
                     moved = True
             continue
@@ -314,22 +314,41 @@ def advance(st, live, now=None, blind=frozenset(), closed=None):
             if p or (a["path"] == "app" and a["state"] == DELIVERED and status == "busy"):
                 arrived(st, a, p or now, now)
                 moved = True
+        elif _next_prompt(e, a.get("prompt_at", since)) and not mark_of(e, a.get("prompt_at", since)):
+            # ASG-25 (#792): a later prompt began another turn: this one ended, with no mark of its own known
+            a["mark"] = None
+            a.pop("quiet_since", None)
+            step(a, "ended", now)
+            moved = True
         elif status == "busy":
             moved = a.pop("quiet_since", None) is not None or moved
         else:
-            m = e.get("turn_mark") or {}
-            own = m.get("mark") and _ts(m.get("since") or 0) >= a.get("prompt_at", since)
+            own = mark_of(e, a.get("prompt_at", since))
             if status == "waiting" and not own:  # ASG-12: an approval waited for is not quiet: the quiet starts after it
                 moved = a.pop("quiet_since", None) is not None or moved
                 continue
             if "quiet_since" not in a:
                 a["quiet_since"], moved = now, True
             if own or now - a["quiet_since"] >= QUIET:
-                a["mark"] = m["mark"] if own else None
+                a["mark"] = own
                 a.pop("quiet_since", None)
                 step(a, "ended", now)
                 moved = True
     return moved
+
+
+def _next_prompt(e, p):
+    """ASG-25 (#792): when the session's next prompt after p came (the turn begun at p ends there), else None."""
+    later = [t for t in (_ts(ts or 0) for ts, _ in (e.get("prompts") or [])) if t > p]
+    return min(later) if later else None
+
+
+def mark_of(e, p):
+    """ASG-25 (#792): the session's mark of the turn begun at p: its turn mark made after p and before the next prompt
+    (a later turn's mark is that turn's); else None: not known."""
+    m, nxt = e.get("turn_mark") or {}, _next_prompt(e, p)
+    t = _ts(m.get("since") or 0)
+    return m["mark"] if m.get("mark") and t >= p and (nxt is None or t < nxt) else None
 
 
 def arrived(st, a, p, now):
