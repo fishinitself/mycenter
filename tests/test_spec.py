@@ -77,6 +77,23 @@ class Spec(unittest.TestCase):
             bad += [f"{f}: {r}" for r in sorted(cited(text) - known)]
         self.assertEqual(bad, [])
 
+    def test_rules_read_as_lists(self):
+        """ARCH-16 (#783): a rule's lines under its ID line are a blank, a bullet (one sentence), a nested item or a
+        table row, never a paragraph wrapped onto the next line; rules stand apart by a blank line."""
+        with open(RULES, encoding="utf-8") as f:
+            lines = f.read().split("\n")
+        rule, bad = None, []
+        for n, line in enumerate(lines, 1):
+            if re.match(r"^" + ID + r"\. ", line):
+                if rule and lines[n - 2].strip():
+                    bad.append(f"{n}: {line[:20]} follows {rule} with no blank line")
+                rule = line.split(".")[0]
+            elif not line.strip() or line.startswith("#"):
+                rule = None if line.startswith("#") else rule
+            elif rule and not re.match(r"^(- |\s+(- |\d+\. )|\|)", line):
+                bad.append(f"{n}: {rule}: a wrapped line: {line[:60]}")
+        self.assertEqual(bad, [], "a rule's line is not a bullet, a nested item or a table row")
+
     def test_gaps_name_rules(self):
         with open(RULES, encoding="utf-8") as f:
             gaps = f.read().split("## Gaps", 1)[1]
