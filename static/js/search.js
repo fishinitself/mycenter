@@ -1,5 +1,6 @@
+import Session from "./state/session.js";
 import {AGENT_NAMES, LANG, t} from "./i18n.js";
-import {$, api, el, md, sesName, sesTitle, taskId} from "./util.js";
+import {$, api, el, md, taskId} from "./util.js";
 import {goTo, openSession, resumeOrHand} from "./sessions.js";
 import {radarList, radarRows, rsGo} from "./inbox.js";
 import {taskRow} from "./dialogs.js";
@@ -134,7 +135,7 @@ function findSession(row, q) {
     : resumeOrHand(row.sid, row.title, row.caps, !!row.handover, go, () => $("dFind").close()));
   const meta = [AGENT_NAMES[row.agent], row.handover ? t("smHandover") : "", row.count > 1 ? t("findHits", row.count) : "", findDate(row.stamp)].filter(Boolean).join(" · ");
   const excerpt = row.snippet && (row.role === "me" ? t("findMe") + " · " : "") + row.snippet;
-  const title = sesTitle(s || row) || row.title;  // S-22 (#628): the session's headline, as every view shows it
+  const title = Session.title(s || row) || row.title;  // S-22 (#628): the session's headline, as every view shows it
   return {...row, title, meta, excerpt, action: action(), open: () => findPassage({...row, title}, q, action(), 1)};
 }
 function findBack() {
@@ -195,8 +196,8 @@ function findExtra(q, tasks) {
       () => { $("dFind").close(); rsGo(o, $("openFind"), false); });
   }
   for (const rc of LAST?.recaps || []) {  // PANE-11, REC-3: headed by its task, as in Recaps; it opens its session
-    const s = (LAST?.live || []).find(x => x.entry.id === rc.sid), name = s || rc.sid ? sesName(s || rc) : "";
-    const title = sesTitle(s ? {...s, task: rc.task} : rc) || t("session"), excerpt = [rc.done, rc.next].filter(Boolean).join("\n");
+    const s = (LAST?.live || []).find(x => x.entry.id === rc.sid), name = s || rc.sid ? Session.name(s || rc) : "";
+    const title = Session.title(s ? {...s, task: rc.task} : rc) || t("session"), excerpt = [rc.done, rc.next].filter(Boolean).join("\n");
     const go = () => el("button", {text: t(s ? "goTo" : "resume"), title: name,
       onclick: () => { $("dFind").close(); if (s) goTo(s); else openSession({sid: rc.sid, live: false, name: rc.name}); }});
     add("recaps", [title, name].join(" "), title, excerpt, () => findPassage({scope: "recaps", title, excerpt}, q, go(), 1),

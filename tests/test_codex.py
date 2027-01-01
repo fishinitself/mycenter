@@ -576,7 +576,7 @@ class LeftAlone(Base):
         with open(os.path.join(ROOT, "static", "js", "dialogs.js"), encoding="utf-8") as f:
             groups = re.search(r"function powerGroups[\s\S]*?\n}", f.read()).group(0)
         import subprocess
-        g = subprocess.run(["node", "-e", "const sesName = s => s.name, queued = () => [];" + groups + "; console.log(JSON.stringify(powerGroups(" + json.dumps([
+        g = subprocess.run(["node", "-e", "const Session = {name: s => s.name}, queued = () => [];" + groups + "; console.log(JSON.stringify(powerGroups(" + json.dumps([
             {"name": "a", "power": "close", "lane": "wait", "label": {"arg": "Watch CI"}}, {"name": "b", "power": "close", "lane": "done"},
             {"name": "c", "power": "close", "lane": "busy"}]) + ")))"], capture_output=True, check=True).stdout.decode("utf-8")  # UTF-8 on Windows too
         self.assertEqual(json.loads(g)["proc"], ["a — Watch CI"])

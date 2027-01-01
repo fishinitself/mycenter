@@ -1,14 +1,15 @@
+import Session from "./state/session.js";
 import {UP} from "./commands.js";
 import Assignments from "./state/assignments.js";
 import Notifications from "./state/notifications.js";
 import Radar from "./state/radar.js";
 import {AGENT_NAMES, LANG, agentWords, t} from "./i18n.js";
 import {CFG, CFGPROB, CFGVER, setCfgNews, setCfgProb, setCfgVer} from "./cfg.js";
-import {$, CHIP_MENU, ago, api, boardVersion, chipMenu, el, every, gi, icon, keepMenu, recapFresh, sesName, sesTitle,
-  sinceOf, srcName, toast, tsSec, waitsForMe} from "./util.js";
+import {$, CHIP_MENU, ago, api, boardVersion, chipMenu, el, every, gi, icon, keepMenu, srcName, toast, tsSec,
+  waitsForMe} from "./util.js";
 import {TREE, keepTree, saveTree, setTree, treeSig} from "./chips.js";
-import {OPEN, OPS, RECAPS, cardHeights, cardResize, goTo, keepOpen, liveCard, meWhy, nowText, opNode, opsCheck,
-  opsPaint, saveOpen, setOpen, setRecaps} from "./sessions.js";
+import {OPEN, OPS, RECAPS, cardHeights, cardResize, goTo, keepOpen, liveCard, meWhy, opNode, opsCheck, opsPaint,
+  saveOpen, setOpen, setRecaps} from "./sessions.js";
 import {CMD, RS_ACTIONS, RS_FLIGHT, actionOf, askDone, feedAsk, handedMark, inboxNeeds, isCmd, loadCal, loadFeeds,
   loadMail, loadPrs, loadSuggest, mailAsk, ownersIndex, prAsk, prShort, renderInbox, renderRecaps, rowHanded} from "./inbox.js";
 import {CHAINS, FRONT, LAST, VIEW, setChains, setFront, setLast, setLiveIds, setViewName} from "./page.js";
@@ -481,12 +482,12 @@ function waitAsk(s) {
   // (its cutoff): a slow recap of question A that arrives after the session asked B does not word B
   if (s.label && s.label.code === "permission" && s.label.arg) return meWhy(s.label);  // M-0h (#627 G): one wording
   const rc = RECAPS.get(s.entry.id);
-  if (rc && rc.waits === "user" && rc.next && (!s.label || s.label.code === "question") && rc.cutoff && recapFresh(s, rc)) return rc.next;
-  const p = (nowText(s.entry, "me") || "").split(/\n\s*\n/).filter(x => x.trim()).pop() || "";
+  if (rc && rc.waits === "user" && rc.next && (!s.label || s.label.code === "question") && rc.cutoff && Session.recapFresh(s, rc)) return rc.next;
+  const p = (Session.nowText(s.entry, "me") || "").split(/\n\s*\n/).filter(x => x.trim()).pop() || "";
   return p.replace(/[*_`#>]/g, "").replace(/\s+/g, " ").trim();
 }
 const cutTo = (x, n) => x.length > n ? x.slice(0, n - 1) + "…" : x;
-const waitName = s => cutTo(sesTitle(s), 80);  // S-22 (#628): the headline
+const waitName = s => cutTo(Session.title(s), 80);  // S-22 (#628): the headline
 function waitingMenu(anchor) {
   chipMenu(anchor, [{head: t("cntMeHead")}, ...WAITING.map(s => [el("span", {class: "wm-i"},
     el("span", {class: "wm-n", text: waitName(s)}), el("span", {class: "wm-q", text: cutTo(waitAsk(s), 140)})), () => goTo(s)])]);
@@ -502,7 +503,7 @@ function waitingMenu(anchor) {
 function assignTurn(d) {
   return Assignments.needing().map(a => {  // ASG-21: as the module has them from this state
     const s = (d.live || []).find(x => x.entry && x.entry.id === a.sid);
-    return {entry: {id: "asg:" + a.id}, name: s ? sesName(s) : a.sid.slice(0, 8), tty: s && s.tty, app_id: s && s.app_id, link: s && s.link,
+    return {entry: {id: "asg:" + a.id}, name: s ? Session.name(s) : a.sid.slice(0, 8), tty: s && s.tty, app_id: s && s.app_id, link: s && s.link,
       lane: "me", label: null, asg: a, status_since: a.needs_at};
   });
 }
@@ -513,7 +514,7 @@ function asgAct(a, act) {
 // ASG-9: "Another session…": the other live sessions, the user picks; the task goes there instead
 function asgElse(anchor, a) {
   const can = ((LAST && LAST.live) || []).filter(x => x.entry && x.entry.id !== a.sid);  // one that cannot take a text says so (AG-3)
-  chipMenu(anchor, [{head: t("asgPick")}, ...can.map(x => [sesName(x), () => api("/api/assignments/act", {id: a.id, act: "move", to: x.entry.id})
+  chipMenu(anchor, [{head: t("asgPick")}, ...can.map(x => [Session.name(x), () => api("/api/assignments/act", {id: a.id, act: "move", to: x.entry.id})
     .then(r => { askDone(r, [x], x.entry.id); refresh(); }).catch(e => toast(e.message))])]);
 }
 function asgBtns(s) {
@@ -527,7 +528,7 @@ function startingTurn(d) {
 }
 function renderTurn(ss) {
   const now = Date.now() / 1000, byObj = s => /_waits$/.test((s.label || {}).code || ""), since = (a, b) => (a.status_since || 0) - (b.status_since || 0);
-  const row = (s, q, obj) => [s, waitName(s), ago(Math.max(0, now - (sinceOf(s) || now))), cutTo(q, 240), obj, obj && s.via ? ((rowHanded("t:" + s.via.sig) || {}).sid === s.entry.id ? 2 : 1) : 0];
+  const row = (s, q, obj) => [s, waitName(s), ago(Math.max(0, now - (Session.since(s) || now))), cutTo(q, 240), obj, obj && s.via ? ((rowHanded("t:" + s.via.sig) || {}).sid === s.entry.id ? 2 : 1) : 0];
   const rows = [...ss.filter(s => !byObj(s)).sort(since).map(s => row(s, askFirst(waitAsk(s)), false)),
                 ...ss.filter(byObj).sort(since).map(s => row(s, meWhy(s.label), true))];  // M-0h (#627 G): the Board's words for why
   const sig = LANG + "|" + JSON.stringify(rows.map(r => [r[0].entry.id, ...r.slice(1)]));  // the hand-over state (r[5]) too
@@ -570,7 +571,7 @@ const noteLocked = fn => navigator.locks ? navigator.locks.request("mc.noteTags"
 function wireNoteFocus() { addEventListener("blur", () => { try { localStorage.removeItem("mc.noteFocus"); } catch (_) {} }); }
 function notifyTurn(ss) {  // -> a promise, settled once the notification (if any) is shown
   const byId = new Map(ss.map(s => [s.entry.id, s]));
-  const r = Notifications.look(ss.map(s => ({id: s.entry.id, since: sinceOf(s) || s.status_since || 0, tty: s.tty})), {visible: boardInFront(), front: FRONT});
+  const r = Notifications.look(ss.map(s => ({id: s.entry.id, since: Session.since(s) || s.status_since || 0, tty: s.tty})), {visible: boardInFront(), front: FRONT});
   notifyBell();
   if (!r.news.length || !notifyOn()) return Promise.resolve();
   return noteLocked(() => { const mine = new Set(noteClaim(r.news.map(id => r.waits[id]))); notifyShow(r.news.filter(id => mine.has(r.waits[id])).map(id => byId.get(id)), r.waits); });

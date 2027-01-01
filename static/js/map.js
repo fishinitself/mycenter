@@ -1,9 +1,12 @@
+import Objects from "./state/objects.js";
+import Session from "./state/session.js";
 import Radar from "./state/radar.js";
 import {LANG, t} from "./i18n.js";
-import {BUILD_LOOK, CHIP_MENU, buildState, buildsState, colorOf, dotsBtn, el, gi, icon, legendPick, nodeOf, prName, sesKey, sesName, sesTitle, sinceOf, waitsForMe} from "./util.js";
+import {BUILD_LOOK, CHIP_MENU, buildState, buildsState, colorOf, dotsBtn, el, gi, icon, legendPick, nodeOf, prName,
+  waitsForMe} from "./util.js";
 import {branchChip, prChip, taskChip, titleOf} from "./chips.js";
 import {atPointer, cardMenu, goTo, since, stateOf} from "./sessions.js";
-import {feedAsk, feedsOn, liveOwner, objectOf, prFixes, prRed, sessionWaits} from "./inbox.js";
+import {feedAsk, feedsOn, liveOwner, prFixes, prRed, sessionWaits} from "./inbox.js";
 import {askFirst, cutTo, redraw, waitAsk} from "./board.js";
 import {FRONT, LAST, VIEW} from "./page.js";
 // ---- the map: the sessions as a tree, the focus open (CARD-21, CARD-22, CARD-26..CARD-32) ----
@@ -69,7 +72,7 @@ function mapFolded(sessions, fold, keep) {
 function mapLongest(sessions) {
   let best = null;
   for (const s of sessions) if (mapLane(s) === "me") {
-    const t0 = sinceOf(s);  // M-0f
+    const t0 = Session.since(s);  // M-0f
     if (t0 > 0 && (!best || t0 < best.t0)) best = {k: "s:" + s.entry.id, t0};
   }
   return best;
@@ -703,7 +706,7 @@ function mapKey(key) {
 const mapNode = o => nodeOf({...o.node, kind: o.kind, ref: o.kind === "branch" ? o.node.ref : o.ref});
 function mapName(k, sessions, every) {
   const s = sessions.find(x => "s:" + x.entry.id === k), c = every.closed.find(x => "s:" + x.sid === k), o = every.objs.find(x => "o:" + x.ref === k);
-  if (s || c) return sesTitle(s || c);  // S-22 (#628): the session's headline
+  if (s || c) return Session.title(s || c);  // S-22 (#628): the session's headline
   if (o) return (mapNode(o).label) + (o.node.title ? " " + o.node.title : "");
   return "";
 }
@@ -768,7 +771,7 @@ function mapFixOf(p) {
   if (p.kind === "pr") { const pr = Radar.prByUrl(p.node.ref); return pr ? prFixes(pr)[0] || null : null; }
   if (p.kind !== "build" || !Radar.feed("builds")) return null;
   const g = p.node.tc || {}, url = g.root ? g.root.url : g.chain_url;
-  const it = url && (Radar.feed("builds").items || []).find(x => objectOf(x).fix && x.url === url);  // M-0o
+  const it = url && (Radar.feed("builds").items || []).find(x => Objects.of(x).fix && x.url === url);  // M-0o
   return it ? [t("fixIt"), () => feedAsk("builds", it)] : null;
 }
 // CARD-43 (#554): what a row of a task in focus offers: Answer (its waiting session), Fix it (what blocks), and the way
@@ -777,9 +780,9 @@ function mapActs(p) {
   const live = LAST && LAST.live || [], s = p.kind === "ask" ? p.s : live.find(x => x.entry.id === p.sid);
   const fix = mapFixOf(p), btn = (cls, text, title, run) => el("button", {class: "mini-btn mo-act " + cls, text, title,
     onclick: ev => { ev.stopPropagation(); ev.preventDefault(); run(); }});
-  return [p.kind === "ask" ? btn("primary", t("mapAnswer"), t("goTo") + " " + sesName(s), () => goTo(s)) : null,
+  return [p.kind === "ask" ? btn("primary", t("mapAnswer"), t("goTo") + " " + Session.name(s), () => goTo(s)) : null,
     fix ? btn("primary", fix[0], t("fixItTip"), fix[1]) : null,
-    s && p.kind !== "ask" ? el("span", {class: "mn-go mo-go", role: "button", title: t("goTo") + " " + sesName(s), "aria-label": t("goTo"),
+    s && p.kind !== "ask" ? el("span", {class: "mn-go mo-go", role: "button", title: t("goTo") + " " + Session.name(s), "aria-label": t("goTo"),
       onclick: ev => { ev.stopPropagation(); goTo(s); }}, gi("open")) : null].filter(Boolean);
 }
 function mapPartBody(p, acts) {
@@ -787,7 +790,7 @@ function mapPartBody(p, acts) {
 }
 function mapPartWords(p) {
   // CARD-43 (#553): a session of the task that waits for me: its name, and its question first
-  if (p.kind === "ask") return [el("span", {class: "chip mo-ask"}, el("span", {class: "dot"}), " " + cutTo(sesTitle(p.s, true), 40)),  // S-22 (#628): the short headline
+  if (p.kind === "ask") return [el("span", {class: "chip mo-ask"}, el("span", {class: "dot"}), " " + cutTo(Session.title(p.s, true), 40)),  // S-22 (#628): the short headline
     el("span", {class: "tn-t", text: cutTo(askFirst(waitAsk(p.s)), 140)})];
   if (p.kind === "pr" || p.kind === "branch") return [mapObjChip(p.node, p.sid), mapObjTitle(p.node)];
   if (p.kind === "build") {
@@ -796,14 +799,14 @@ function mapPartWords(p) {
     return [el("a", {class: "chip", href: g.root ? g.root.url : g.chain_url || p.node.ref, target: "_blank", style: "color:" + st[1]}, "TC ", gi(st[0])),
       el("span", {class: "tn-t", text: (g.root ? g.root.name : g.title || "") + " · " + t(st[2])})];
   }
-  const it = p.item, ty = objectOf(it).type, mark = ty === "chat" ? "💬" : ty === "mail" ? gi("mail") : "•";  // M-0d: by its type
+  const it = p.item, ty = Objects.of(it).type, mark = ty === "chat" ? "💬" : ty === "mail" ? gi("mail") : "•";  // M-0d: by its type
   return [el("a", {class: "chip", href: it.app_url || it.url || "#", target: "_blank"}, mark, " " + (it.where || it.who || p.feed)),
     el("span", {class: "tn-t", text: it.title || ""})];
 }
 function mapPartSig(p, acts) {
   if (acts) { const live = LAST && LAST.live || [];
     return [mapPartSig(p), !!mapFixOf(p), p.kind !== "ask" && live.some(x => x.entry.id === p.sid)]; }
-  if (p.kind === "ask") return [p.sid, sesName(p.s), waitAsk(p.s)];
+  if (p.kind === "ask") return [p.sid, Session.name(p.s), waitAsk(p.s)];
   if (p.kind === "build") { const g = p.node.tc || {}; return [g.state, g.status, g.root && g.root.name, g.title]; }
   if (p.kind === "msg") return [p.feed, p.item.where, p.item.who, p.item.title];
   return [p.node.ref, p.node.title, p.node.label, p.node.state, p.sid];
@@ -834,7 +837,7 @@ function mapView(sessions) {
   let parts = [];
   if (center && center.startsWith("o:")) {
     const o = every.objs.find(x => "o:" + x.ref === center);
-    if (o) parts.push(...mapParts(sessions, o, Radar.allPrs(), sesKey), ...(o.kind === "task" ? mapMsgs(o.ref, feedsOn()) : []));
+    if (o) parts.push(...mapParts(sessions, o, Radar.allPrs(), Session.key), ...(o.kind === "task" ? mapMsgs(o.ref, feedsOn()) : []));
   }
   // CARD-43 (#552): a task in focus counts its parts by what they mean for it, and its sessions that wait for me
   const cobj = center && center.startsWith("o:") ? every.objs.find(x => "o:" + x.ref === center) : null;
@@ -999,7 +1002,7 @@ function mapView(sessions) {
   }
   for (const s of leaves) {
     const e = s.entry, k = "s:" + e.id, name = mapName(k, sessions, every) || t("noName"), state = stateOf(s).tip;  // #602: the Board's state
-    const t0 = sinceOf(s), bd = mapBadges(e.id), here = k === term;
+    const t0 = Session.since(s), bd = mapBadges(e.id), here = k === term;
     want.set(k, {sig: JSON.stringify([LANG, name, state, s.lane, e.color, t0, k === center, lit.has(k), bd, here, awaits(s)]), make: () =>
       el("div", {class: `mn ms lane-${mapLane(s)}` + (k === center ? " center" : "") + (lit.has(k) ? " lit" : ""), role: "button", tabindex: "0",
         style: `border-left-color:${colorOf(e)}`, title: name + "\n" + state,

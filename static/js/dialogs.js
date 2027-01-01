@@ -1,9 +1,11 @@
+import Objects from "./state/objects.js";
+import Session from "./state/session.js";
 import {UP} from "./commands.js";
 import {AGENT_NAMES, I18N, LANG, applyStatic, setLang, t} from "./i18n.js";
 import {CFG, setCfg} from "./cfg.js";
-import {$, COLORS, api, chipMenu, el, every, gi, icon, prLabel, sesName, taskId, toast} from "./util.js";
+import {$, COLORS, api, chipMenu, el, every, gi, icon, prLabel, taskId, toast} from "./util.js";
 import {PROPS, applyProps, askInApp, collapseAll, goTo, opApi, openLabels, openProps, openSession, openingMsg, queued} from "./sessions.js";
-import {cloneGo, hhmm, isCmd, loadCal, loadFeeds, loadMail, loadPrs, objectOf, renderPrs, teamsWrite} from "./inbox.js";
+import {cloneGo, hhmm, isCmd, loadCal, loadFeeds, loadMail, loadPrs, renderPrs, teamsWrite} from "./inbox.js";
 import {NODES, applySections, checkSources, fitViewSw, loadArchive, paceLoop, paintViewBtns, pickView, redraw, refresh,
   runSearch, setQBack, setSide, viewMenu} from "./board.js";
 import {FRONT, LAST, setFront} from "./page.js";
@@ -20,7 +22,7 @@ const openBlank = () => { $("nCwd").value = ""; $("nName").value = ""; $("nPromp
 // AG-8 (#431): hand a session to another agent: a new session of that agent in the same folder, with a text the user
 // edits first (what it was about, where it stopped, its history's file); nothing goes until "Start"
 function handOver(s, to) {
-  const e = s.entry || s, from = AGENT_NAMES[s.agent || e.agent] || "Claude", name = sesName(s);
+  const e = s.entry || s, from = AGENT_NAMES[s.agent || e.agent] || "Claude", name = Session.name(s);
   const lines = [t("hoIntro", from, name), "",
     (s.focus || e.first_prompt) ? t("hoTask") + " " + (s.focus || e.first_prompt).trim().slice(0, 600) : null,
     e.branch ? t("hoBranch") + " " + e.branch : null,
@@ -80,7 +82,7 @@ function sessAction(ss) {
 }
 function taskRow(task) {  // #584: `t` is the page's words; a task named t hid it, and a row with a menu threw
   const best = task.sessions[0];
-  const main = best ? sessAction(best) : objectOf({...task, type: "issue"}).issue ? () => openCreate(task.key, task._g) : () => startTask(task);
+  const main = best ? sessAction(best) : Objects.of({...task, type: "issue"}).issue ? () => openCreate(task.key, task._g) : () => startTask(task);
   const extra = [...task.sessions.slice(1), ...task.mentions];
   const row = el("div", {class: "pk-row", tabindex: 0, onclick: ev => { if (!ev.target.closest("button,a,details")) main(); },
                          onkeydown: ev => { if (ev.key === "Enter" && ev.target === ev.currentTarget) main(); }},
@@ -89,12 +91,12 @@ function taskRow(task) {  // #584: `t` is the page's words; a task named t hid i
     el("span", {class: "pk-sum", text: task.summary, title: task.summary}),
     el("span", {class: "pk-act"},  // what a click on the row does: its session (a dot in its color and its name), or create one
       best ? el("button", {class: "pk-ses" + (best.live ? "" : " gone"), title: best.live ? t("goLiveTip") : t("resumeArchTip"), onclick: main},
-                 el("span", {class: "pk-dot", style: "background:" + (COLORS[best.color] || "var(--muted)")}), (best.live ? "" : "↻ ") + (sesName(best) || t("session")))
+                 el("span", {class: "pk-dot", style: "background:" + (COLORS[best.color] || "var(--muted)")}), (best.live ? "" : "↻ ") + (Session.name(best) || t("session")))
            : el("button", {class: "pk-new", text: t("create"), onclick: main}),
       extra.length || best ? el("details", {class: "pk-more", ontoggle: placeMenu}, el("summary", {title: t("cardMenuTip")}, gi("dots")),
         el("div", {class: "pk-menu"},
           best ? el("button", {text: t("newSessionItem"), onclick: () => openCreate(task.key, task._g)}) : null,
-          extra.map(ss => el("button", {text: (ss.live ? "→ " : "↻ ") + sesName(ss) +
+          extra.map(ss => el("button", {text: (ss.live ? "→ " : "↻ ") + Session.name(ss) +
             (task.mentions.includes(ss) ? t("mentions") : ""), onclick: sessAction(ss)})),
           task.n_mentions > task.mentions.length ? el("span", {class: "meta", text: t("mentionedMore", task.n_mentions - task.mentions.length)}) : null))
         : el("span", {class: "pk-more-sp"})));  // no menu: its room kept, so the buttons line up
@@ -218,7 +220,7 @@ const recapNote = r => !r || !(r.task || (r.done || []).length || r.left) ? "" :
 function openClose(s) {
   let ct = "1"; try { ct = localStorage.getItem("mc.closeTab") ?? "1"; } catch (_) {}
   $("cTab").checked = ct !== "0";
-  closing = s; $("cName").textContent = sesName(s);
+  closing = s; $("cName").textContent = Session.name(s);
   const e = s.entry, box = $("cNote");
   // S-17: while the note is written the field is shut and covered by the wait, with its seconds; "Write it myself"
   // stops waiting and opens the field
@@ -299,7 +301,7 @@ function powerOutcome(pon) {
 function powerOn() { api("/api/power_on", {}).then(r => { toast(t("powerOnDone", r.n)); setTimeout(refresh, 2000); }).catch(x => toast(x.message)); }
 // S-19: before closing them all, what becomes of each: closes now, closes when Claude finishes, stays open (in the app)
 function powerGroups(live) {
-  const name = sesName;  // S-22
+  const name = Session.name;  // S-22
   const g = {now: [], wait: [], proc: [], app: [], stay: []};  // S-20: one in the Claude app leaves the board, the app keeps it
   // AG-3: the server's answer (power), the one the power switch closes by: a Codex session stays (CX-21)
   // S-19a (#599): one that waits on a process is asked about apart, with what it waits for
@@ -436,7 +438,7 @@ function startDialogs() {
   // S-10: one close per click: the button is off until the answer comes (a double click sent /exit twice)
   // S-17: Close never waits for the note: one still being written is finished and kept by the board
   $("cGo").onclick = () => !$("cGo").disabled && ($("cGo").disabled = true) && ((function () { try { localStorage.setItem("mc.closeTab", $("cTab").checked ? "1" : "0"); } catch (_) {} })() ||
-    Promise.resolve(!!closeNote).then(later => opApi("/api/close", {sid: closing.entry.id, note: later ? "" : $("cNote").value, note_later: later, close_tab: $("cTab").checked}, {kind: "close", sid: closing.entry.id, title: sesName(closing)})
+    Promise.resolve(!!closeNote).then(later => opApi("/api/close", {sid: closing.entry.id, note: later ? "" : $("cNote").value, note_later: later, close_tab: $("cTab").checked}, {kind: "close", sid: closing.entry.id, title: Session.name(closing)})
     .then(r => { $("dClose").close(); clearInterval(openClose.tm); closing = closeNote = null;
       toast(r.result === "ok" ? t("exitSent") : r.result === "ok-stopped-background" ? t("exitSentBg") : t("tabMissing"));
       setTimeout(() => { refresh(); loadArchive(); }, 2500); }))

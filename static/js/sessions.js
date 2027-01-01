@@ -1,10 +1,10 @@
+import Session from "./state/session.js";
 import {UP} from "./commands.js";
 import Assignments from "./state/assignments.js";
 import {AGENT_NAMES, LANG, agentWords, t} from "./i18n.js";
 import {CFG} from "./cfg.js";
 import {$, COLORS, ago, api, askText, assignWord, carriedTree, chipMenu, closeChipMenu, colorOf, dotsBtn, el, gi, icon,
-  keyUrl, md, menuRow, otherAgent, prLabel, prName, recapFresh, renameBtn, sesKey, sesName, sesParts, sesTitle,
-  sinceOf, toast, tsSec} from "./util.js";
+  keyUrl, md, menuRow, otherAgent, prLabel, prName, renameBtn, toast, tsSec} from "./util.js";
 import {objTree, sumLine} from "./chips.js";
 import {CHAINS, FRONT, LAST, LIVE_IDS, VIEW, setChains} from "./page.js";
 // ---- session properties ----
@@ -25,10 +25,10 @@ function ctxBar(e) {
 // what is queued for the session, as the card shows it: not /color, which only changes the look (the card and the tab
 // already have the color) and waits for the first answer of a new session; the properties window lists everything
 const queued = s => (s.pending || []).filter(c => !/^\/color\b/.test(c));
-// S-22 (#628, #627 A): a card's name is the headline's name (sesParts), its tip the whole headline; no view's own rule
+// S-22 (#628, #627 A): a card's name is the headline's name (Session.parts), its tip the whole headline; no view's own rule
 function nameEl(x, tip = true) {
-  const p = sesParts(x);
-  return el("span", {class: "name", title: tip ? sesTitle(x) : null, text: p.name || t("noName")});
+  const p = Session.parts(x);
+  return el("span", {class: "name", title: tip ? Session.title(x) : null, text: p.name || t("noName")});
 }
 // CARD-3: the facts that need the user, as marks in the head's line, each named in its tooltip: a context half full or
 // more, quiet (M-11), snoozed until, commands queued for the session, background tasks (forgotten after 3 hours)
@@ -80,14 +80,6 @@ function alertMarks(s) {
 // CARD-5: a result reads from its start (the result first: the recap, else the last text's first paragraph); a
 // question from its end (the question last)
 const nowFromStart = (e, lane) => lane !== "me";
-function nowText(e, lane) {
-  const paras = (e.last_text || "").split(/\n\s*\n/).map(p => p.trim()).filter(Boolean);
-  if (e.away && tsSec(e.away_ts) >= tsSec(e.last_text_ts) - 600)
-    return lane === "me" ? [...paras, e.away.trim()].join("\n\n") : [e.away.trim(), ...paras].join("\n\n");  // the recap: last before a question, first in a result
-  let end = paras.length - 1;
-  if (lane === "me") { for (let i = paras.length - 1; i >= 0; i--) if (/\?[\s*_\x60)\]]*$/.test(paras[i])) { end = i; break; } }
-  return paras.slice(0, end + 1).join("\n\n");
-}
 // CARD-4: "Now" follows the session's turn: busy, the step that runs (the tool and what it runs on); a permission,
 // the tool and its input it waits for; else Claude's question or result (CARD-5), cut to the view's lines
 function nowBlock(s, lines, lastPara) {  // lastPara: only Claude's last paragraph (a question under a recap, REC-5)
@@ -103,7 +95,7 @@ function nowBlock(s, lines, lastPara) {  // lastPara: only Claude's last paragra
       el("div", {class: "now-step"}, sp, " ", ...what(e.pending_tool || agentWords(t("lbl_working"), s.agent), e.pending_input))));
   }
   if (l.code === "permission") return el("div", {class: "now me", style}, el("span", {class: "now-k", text: t("nowPermission") + " "}), ...what(e.pending_tool || l.arg, e.pending_input));
-  let txt = (nowText(e, s.lane) || e.last_prompt || "").replace(/<\/?[a-z][\w-]*(\s[^<>]*)?>/gi, "").trim();
+  let txt = (Session.nowText(e, s.lane) || e.last_prompt || "").replace(/<\/?[a-z][\w-]*(\s[^<>]*)?>/gi, "").trim();
   if (lastPara) txt = txt.split(/\n\s*\n/).filter(p => p.trim()).pop() || txt;
   // a result from its start, as far as the card has room; a question at the bottom, what came before above it
   const head = nowFromStart(e, s.lane);
@@ -114,10 +106,10 @@ function nowBlock(s, lines, lastPara) {  // lastPara: only Claude's last paragra
 // whose session waits for me; Enter sends it the way "Ask Claude" goes
 function replyTo(s) {
   const e = s.entry || {};
-  askText(t("replyTo", sesName(s)), "", text => api("/api/reply", {sid: e.id, text}).then(r => {
-    Assignments.mine(r, sesName(s) || t("session"));  // ASG-6, ASG-21
+  askText(t("replyTo", Session.name(s)), "", text => api("/api/reply", {sid: e.id, text}).then(r => {
+    Assignments.mine(r, Session.name(s) || t("session"));  // ASG-6, ASG-21
     if (r.result === "in_app") return askInApp(r);
-    toast(r.result === "queued" ? t(s.lane === "busy" ? "askBusyFor" : "askQueuedFor", sesName(s) || t("session")) : t("saved"));
+    toast(r.result === "queued" ? t(s.lane === "busy" ? "askBusyFor" : "askQueuedFor", Session.name(s) || t("session")) : t("saved"));
   }));
 }
 function propsLine(s, name) {
@@ -157,7 +149,7 @@ function openProps(s) {
   PROPS = s; const e = s.entry || {};
   $("dProps").classList.toggle("noterm", !canDo(s, "model"));  // model, effort, compact: the agent's, on its host
   $("dProps").querySelector(".s-app .apptag").replaceChildren(icon("app"));
-  $("pTitle").textContent = sesName(s);
+  $("pTitle").textContent = Session.name(s);
   $("pTask").value = (s.linked || []).join(" "); $("pNote").value = "";  // #653: the task it is linked to, its notes
   $("pNotes").replaceChildren(...(e.notes || []).map(n => el("div", {text: n.text})));
   $("pModel").replaceChildren(el("option", {value: "", text: t("keepNow", modelShort(e.model) || "?")}), ...(CFG.models || []).map(m => el("option", {value: m, text: m})));
@@ -389,7 +381,7 @@ function goTo(s) {  // s: a live session, or a session item of a PR, issue or ma
 // a session offered for an object (W-1): go to it when it is live, else resume it; false when the resume failed
 function openSession(s) {
   if (s.live) return goTo(s).then(() => true);  // goTo resolves to false when the tab was found: that is no failure
-  return opApi("/api/resume", {sid: s.sid}, {kind: "open", sid: s.sid, title: sesName(s)})
+  return opApi("/api/resume", {sid: s.sid}, {kind: "open", sid: s.sid, title: Session.name(s)})
     .then(() => { toast(openingMsg()); return true; }).catch(x => { toast(x.message); return false; });
 }
 function openLabels() { for (const id of ["nGo", "jGo"]) { $(id).dataset.i18n = inApp() ? "openApp" : CFG.open_in === "terminal" ? "openTerminal" : CFG.open_in === "tmux" ? "openTmux" : "openIterm"; $(id).textContent = t($(id).dataset.i18n); } }
@@ -423,7 +415,7 @@ function setRecaps(x) { RECAPS = x; }
 const RECAP_MARK = {rcTask: "aim", rcDone: "check", rcNext: "ask"};  // the task, done, next: a flat mark each, the word in its tip
 function recapMark(k) { return el("span", {class: "rcp-m " + k, title: t(k).replace(/:$/, "")}, icon(RECAP_MARK[k])); }
 function recapBlock(s, rc, taskOnly) {
-  const stale = !recapFresh(s, rc);  // M-0g (#627 F)
+  const stale = !Session.recapFresh(s, rc);  // M-0g (#627 F)
   const line = (k, v, age) => v ? el("div", {class: "rcp-l " + k, title: t(k) + " " + v}, recapMark(k), v, age ? el("span", {class: "rcp-age", text: " · " + age}) : null) : null;
   const age = stale ? ago(Date.now() / 1000 - rc.at) : "";
   return el("div", {class: "recap" + (stale ? " stale" : ""), title: stale ? t("rcpStale", age) : ""},
@@ -434,12 +426,12 @@ function boardIdentity(s, name, agent) {
   // Only owned objects, including finished work. Mentions and recap text cannot choose a task.
   const roots = [...(s.tree?.roots || []), ...(s.tree?.groups?.done || [])];
   const tasks = roots.filter(n => n.kind === "task");
-  const key = sesKey(s) || undefined, task = tasks.find(n => n.ref === key);  // S-22: the session's one task
+  const key = Session.key(s) || undefined, task = tasks.find(n => n.ref === key);  // S-22: the session's one task
   const branch = roots.find(n => n.kind === "branch") || task?.children?.find(n => n.kind === "branch");
   const pr = branch?.children?.find(n => n.kind === "pr") || roots.find(n => n.kind === "pr");
   const parts = pr && /^https?:\/\//i.test(pr.ref) && prLabel(pr.ref).match(/^([^/]+)([#!]\d+)$/);
   const project = s.links?.repo || parts?.[1] || (s.short || "").split(/[\\/]/).filter(Boolean).pop();
-  const hp = sesParts(s), title = hp.name;  // S-22 (#628): the headline's name and key; the project is in the tip
+  const hp = Session.parts(s), title = hp.name;  // S-22 (#628): the headline's name and key; the project is in the tip
   const link = hp.key && keyUrl(hp.key);
   const issue = () => el(link ? "a" : "span", {href: link, target: link ? "_blank" : null, text: hp.key,
     title: tasks.find(n => n.ref === hp.key)?.title || hp.key});
@@ -450,29 +442,18 @@ function boardIdentity(s, name, agent) {
   return {identity, title, goal: hp.goal};
 }
 
-// TURN-17 (#455): a 💡 is shown, not counted: an idle session that offers a next step says so, with the offer's words
-// M-0a (#616): why a session waits for me, as a detail: which permission, which pull request, list item or mail
-function meWhy(l) {
-  const a = l.arg || "";
-  return l.code === "permission" ? (a ? t("why_perm", a) : t("why_permAny")) : l.code === "pr_waits" ? t("why_pr", a) :
-    l.code === "mail_waits" ? t("why_mail", a) : l.code === "noterm" ? t("lbl_noterm") : ["q_waits", "status", "asks"].includes(l.code) ? a : "";
-}
-const offerOf = s => { const tm = (s.entry || {}).turn_mark; return tm && tm.mark === "💡" ? String(tm.words || "").replace(/[*`]/g, "").trim() : ""; };
-// M-0, S-22 (#602): the one place a session's state becomes words and signs. The Board's row, the map's leaf and the
-// card show this and nothing of their own: different views of the same state.
+// a model's words ({key, args} or {text}, state/session.js) in the page's language
+const worded = w => !w ? "" : w.key ? t(w.key, ...w.args) : w.text;
+// M-0a (#616): why a session waits for me, worded (Session.why decides)
+const meWhy = l => worded(Session.why(l));
+// M-0, S-22 (#602): a session's state as every view words it (Session.state decides). The Board's row, the map's leaf
+// and the card show this and nothing of their own.
 //   word: its state's word; words: what it offers or waits for, in its own words; icon and sign: what marks it;
 //   tip: the word with those words; cls: the status's class; detail: what a row shows under its goal
 function stateOf(s) {
-  // M-0a (#616): the word is the status's (the lane's), the same as the map's branch and the header's count; what kind
-  // of wait for me, an offer, what it waits on are details (the row's detail line, the tip, a sign), never the word
-  const STATE_WORD = {me: "act_question", busy: "act_busy", wait: "act_waits_on", others: "act_waits_for", done: "act_done", snoozed: "act_snoozed"};
-  const label = s.label || {}, lane = STATE_WORD[s.lane] ? s.lane : "done", word = t(STATE_WORD[lane]);
-  const offer = lane === "done" ? offerOf(s) : "", waits = lane === "wait" || lane === "others";
-  const why = lane === "me" && label.code !== "question" ? meWhy(label) : "";
-  const words = offer || (waits ? label.arg || "" : "") || why;
-  const [icon, sign] = offer ? ["bulb", "💡"] : lane === "wait" ? ["clock", "⏳"] : lane === "others" ? ["people", "👥"] : [null, ""];
-  return {lane, word, words, icon, sign, tip: words ? (offer ? t("act_offer") : word) + ": " + words : word, cls: offer ? "offer" : waits ? "waits" : "",
-    detail: words};
+  const m = Session.state(s), word = t(m.word), words = worded(m.words);
+  return {lane: m.lane, word, words, icon: m.icon, sign: m.sign, tip: words ? (m.offer ? t("act_offer") : word) + ": " + words : word,
+    cls: m.cls, detail: words};
 }
 // CARD-37: state and detail follow the current turn independently of the identity.
 function boardRow(s, name, agent, color, isFront, t0) {
@@ -499,9 +480,9 @@ function boardRow(s, name, agent, color, isFront, t0) {
 function liveCard(s) {
   const e = s.entry || {}, open = OPEN.has(e.id) || chainOpen(e.id);
   const color = colorOf(e), agent = AGENT_NAMES[s.agent] || "Claude";  // AG-5: whose words
-  const t0 = sinceOf(s);  // M-0f (#627 D): the one since every view shows
+  const t0 = Session.since(s);  // M-0f (#627 D): the one since every view shows
   const away = e.away && tsSec(e.away_ts) >= tsSec(e.last_text_ts) - 600 ? e.away : null;
-  const name = sesName(s) || t("noName");  // S-22: its one name
+  const name = Session.name(s) || t("noName");  // S-22: its one name
   const isFront = s.tty && s.tty === FRONT.tty;  // the tab that is current in iTerm2
   if (!open) return boardRow(  // CARD-39: a folded session is a Board row; open, its card
     s, name, agent, color, isFront, t0);
@@ -576,8 +557,8 @@ function cardClick(go) {  // selecting text is not a click; a link, a button and
 const archAgentTag = e => e.agent && e.agent !== "claude" ? el("span", {class: "agenttag", text: AGENT_NAMES[e.agent] || e.agent}) : null;
 function archCard(e) {
   const color = colorOf(e), open = OPEN.has("a:" + e.id);
-  const name = sesName(e);  // S-22
-  const resume = () => openSession({sid: e.id, title: sesTitle(e, true), live: false});
+  const name = Session.name(e);  // S-22
+  const resume = () => openSession({sid: e.id, title: Session.title(e, true), live: false});
   if (!open) {
     return el("div", {class: "card size-XS", style: "border-left-color:" + color, title: e.away || e.last_text || "", "data-go": 1, onclick: cardClick(resume)},
       el("div", {class: "top", style: "flex:1;min-width:0"},
@@ -595,7 +576,7 @@ function archCard(e) {
        el("span", {class: "state", style: "color:var(--muted)", text: ago(Date.now() / 1000 - tsSec(e.last_ts)) + " " + t("ago")}),
        el("span", {class: "cact"}, renameBtn(e.id, e.title, UP.loadArchive),
          e.caps && !e.caps.includes("fork") ? null : el("button", {class: "icon", title: t("fork") + ": " + t("forkTip"), "aria-label": t("fork"), onclick: ev => { ev.stopPropagation();
-           opApi("/api/resume", {sid: e.id, fork: true}, {kind: "fork", title: sesTitle(e, true)}).then(() => toast(t("openingFork"))).catch(x => toast(x.message)); }}, icon("copy")),
+           opApi("/api/resume", {sid: e.id, fork: true}, {kind: "fork", title: Session.title(e, true)}).then(() => toast(t("openingFork"))).catch(x => toast(x.message)); }}, icon("copy")),
          otherAgent(e.agent) ? el("button", {class: "icon", title: t("handTo", AGENT_NAMES[otherAgent(e.agent)]), "aria-label": t("handTo", AGENT_NAMES[otherAgent(e.agent)]),
            onclick: ev => { ev.stopPropagation(); UP.handOver({entry: e, agent: e.agent, name}, otherAgent(e.agent)); }}, icon("swap")) : null,  // AG-8
          noteBtn(e.id, UP.loadArchive))),
@@ -722,7 +703,7 @@ function opsPaint() {  // the texts in place: the cards are not drawn again for 
 function tickOps() { setInterval(() => { if (OPS.size || document.querySelector("#lSess > .card.closing")) opsPaint(); }, 1000); }
 // #756: what this script does once at the page's start, called by main.js once every module has run
 function startSessions() { tickSince(); wireResize(); tickOps(); }
-export {startSessions, applyProps, archCard, askInApp, atPointer, cardHeights, cardMenu, cardResize, collapseAll,
-  goTo, inApp, keepOpen, liveCard, meWhy, nowText, opApi, OPEN, openingMsg, openLabels, openOwn, openProps,
-  openSession, opNode, OPS, opsCheck, opsPaint, placeLostText, PROPS, queued, recapMark, RECAPS, resumeOrHand,
-  saveOpen, setOpen, setRecaps, since, snoozeUntil, splitKey, splitPr, stateOf, toggleChain};
+export {startSessions, applyProps, archCard, askInApp, atPointer, cardHeights, cardMenu, cardResize, collapseAll, goTo,
+  inApp, keepOpen, liveCard, meWhy, opApi, OPEN, openingMsg, openLabels, openOwn, openProps, openSession, opNode, OPS,
+  opsCheck, opsPaint, placeLostText, PROPS, queued, recapMark, RECAPS, resumeOrHand, saveOpen, setOpen, setRecaps,
+  since, snoozeUntil, splitKey, splitPr, stateOf, toggleChain};
