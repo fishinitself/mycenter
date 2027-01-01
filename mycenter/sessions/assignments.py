@@ -31,7 +31,36 @@ QUIET = 20     # ASG-8: a turn with no mark of its own ends once its session has
 KEEP, AGE = 300, 30 * 86400   # ASG-5: what the board keeps
 RECENT = 86400                # ASG-5: what the page is sent: the open ones, and the others of the last day
 STUCK = 1800                  # ASG-7: a queued one this long needs the user
-SETTLE = {"typed": DELIVERED, "taken": DELIVERED, "cleared": CANCELLED, "stranded": FAILED}
+# ASG-24 (#781): an assignment's life is this table and nothing else: (its state, what happened) -> its next state.
+# Only step() moves it; the functions below decide what happened, never where it goes.
+INITIAL = {"tab": QUEUED, "app": QUEUED, "paste": COPYING}  # ASG-2: where a hand-over starts; any other path is sent
+MOVES = {
+    (QUEUED, "typed"): DELIVERED,     # ASG-4: typed into its tab
+    (QUEUED, "taken"): DELIVERED,     # ASG-4: the app's Stop hook took it
+    (QUEUED, "cleared"): CANCELLED,   # ASG-4: the user cleared the queue (or it went on from a claim: moved)
+    (QUEUED, "stranded"): FAILED,     # ASG-4: its session went away before it was typed
+    (COPYING, "copied"): COPIED,      # ASG-23: the page says the clipboard took it
+    (COPYING, "refused"): FAILED,     # ASG-23: the clipboard refused it: it waits on the session's card
+    (COPYING, "silent"): UNSURE,      # ASG-23: no word from the page within HOLD: it waits on the card
+    (COPYING, "dropped"): CANCELLED,  # ASG-23: refused or silent, and the card holds that text already (a repeat)
+    (DELIVERED, "arrived"): WORKING,  # ASG-8, ASG-19: its prompt is in the session's log
+    (SENT, "arrived"): WORKING,
+    (UNSURE, "arrived"): WORKING,     # ASG-22: it arrived after all (late, or found when sent again)
+    (SENT, "lost"): UNSURE,           # ASG-20, ASG-22: a send with no proof after HOLD
+    (WORKING, "ended"): DONE,         # ASG-8: its turn ended (a mark of its own, or QUIET)
+    (WORKING, "gone"): DONE,          # ASG-8: its session went away
+}
+SETTLED = (DONE, CANCELLED, COPIED, FAILED)  # ASG-24: no move leaves these
+
+
+def step(a, event, now):
+    """ASG-24: the one place an assignment's state changes, by the table; a move it does not have is refused."""
+    to = MOVES.get((a["state"], event))
+    if to is None:
+        raise ValueError(f"ASG-24: an assignment {a['state']} has no move on {event!r}")
+    a["state"] = to
+    a["history"].append([to, now])
+    return to
 
 
 def digest(text):
@@ -152,7 +181,7 @@ def make(st, sid, agent, path, text, row=None, now=None, title=None, src=None, r
     now = now or time.time()
     st.pop("outcomes", None)  # #693: what the queue's outcomes were before assignments
     lst = st.setdefault("assignments", [])
-    h, state = digest(text), (QUEUED if path in ("tab", "app") else COPYING if path == "paste" else SENT)
+    h, state = digest(text), INITIAL.get(path, SENT)
     typing = {t.get("asg") for t in (st.get("typing") or {}).values()}  # ASG-15: the one being typed is not open to more
     same = next((a for a in lst if a["sid"] == sid and a["text"] == h and a["state"] in OPEN and not a.get("claim")
                  and a["id"] not in typing), None) if state == QUEUED else None
@@ -186,19 +215,20 @@ def copied(st, aid, ok, now=None):
     if not st.get("copying"):
         st.pop("copying", None)
     if ok:
-        _to(a, COPIED, now)
+        step(a, "copied", now)
     else:
-        _strand(st, a, text, FAILED, now)
+        _strand(st, a, text, "refused", now)
     return True
 
 
-def _strand(st, a, text, state, now):
-    """ASG-23: a text the page could not copy (or never said it did) on its session's card, once."""
+def _strand(st, a, text, event, now):
+    """ASG-23: a text the page could not copy (event "refused") or never said it did ("silent") on its session's card,
+    once: one the card holds already is dropped."""
     card = st.setdefault("stranded", {}).setdefault(a["sid"], [])
     if text is None or any(x.get("text") == text for x in card):
-        _to(a, CANCELLED, now)
+        step(a, "dropped", now)
     else:
-        _to(a, state, now)
+        step(a, event, now)
         card.append({"id": uuid.uuid4().hex[:12], "text": text, "at": now, "asg": a["id"]})
     if not card:
         st["stranded"].pop(a["sid"], None)
@@ -208,13 +238,12 @@ def settle(st, sid, items, how, now=None):
     """ASG-4, ASG-16: what became of queue entries of a session (inside update_state): the open assignment each entry
     names moves on, by its id; an entry with no assignment moves none. A bare text (an assignment made with no entry,
     as from before ASG-16) is matched by its hash."""
-    now, to = now or time.time(), SETTLE[how]
+    now = now or time.time()
     ids = {x.get("asg") for x in items if isinstance(x, dict)} - {None}
     hs, moved = {digest(t) for t in items if isinstance(t, str)}, []
     for a in st.get("assignments", []):
         if a["sid"] == sid and a["state"] in OPEN and (a["id"] in ids or a["text"] in hs):
-            a["state"] = to
-            a["history"].append([to, now])
+            step(a, how, now)
             moved.append(a)
     return moved
 
@@ -227,11 +256,6 @@ def _ts(v):
         return datetime.datetime.fromisoformat(str(v).replace("Z", "+00:00")).timestamp()
     except ValueError:
         return 0.0
-
-
-def _to(a, state, now):
-    a["state"] = state
-    a["history"].append([state, now])
 
 
 def watchable(a, now):
@@ -262,14 +286,14 @@ def advance(st, live, now=None, blind=frozenset(), closed=None):
                 text = (st.get("copying") or {}).pop(a["id"], None)
                 if not st.get("copying"):
                     st.pop("copying", None)
-                _strand(st, a, text, UNSURE, now)
+                _strand(st, a, text, "silent", now)
                 moved = True
             continue
         if not s:
             if (a.get("agent") or "claude") in blind:
                 continue  # AG-10 (#766): its agent did not answer: it may still work; the next answer says
             if a["state"] == WORKING:
-                _to(a, DONE, now)
+                step(a, "gone", now)
                 moved = True
                 continue
             e = closed and closed(a["sid"])
@@ -280,7 +304,7 @@ def advance(st, live, now=None, blind=frozenset(), closed=None):
                     m = e.get("turn_mark") or {}
                     arrived(st, a, p, now)
                     a["mark"] = m["mark"] if m.get("mark") and _ts(m.get("since") or 0) >= p else None
-                    _to(a, DONE, now)
+                    step(a, "ended", now)
                     moved = True
             continue
         e, status = s.get("entry") or {}, s.get("status")
@@ -303,7 +327,7 @@ def advance(st, live, now=None, blind=frozenset(), closed=None):
             if own or now - a["quiet_since"] >= QUIET:
                 a["mark"] = m["mark"] if own else None
                 a.pop("quiet_since", None)
-                _to(a, DONE, now)
+                step(a, "ended", now)
                 moved = True
     return moved
 
@@ -319,7 +343,7 @@ def arrived(st, a, p, now):
             card.remove(x)
         if not card:
             st.get("stranded", {}).pop(a["sid"], None)
-    _to(a, WORKING, now)
+    step(a, "arrived", now)
 
 
 def found(st, aid, e, now=None):
@@ -600,7 +624,7 @@ def reconcile(st, entry_of, now=None):
         if went:
             a["prompt_at"] = went  # ASG-22: this prompt is this one's: no other transfer or assignment takes it
         else:
-            _to(a, UNSURE, now)
+            step(a, "lost", now)
             st.setdefault("stranded", {}).setdefault(t["sid"], []).append(
                 {"id": uuid.uuid4().hex[:12], "text": t["text"], "at": now, "asg": a["id"]})
         if c:
