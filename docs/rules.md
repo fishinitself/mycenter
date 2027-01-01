@@ -1406,6 +1406,7 @@ CX-6a. **A terminal that names its thread is that thread's** (#789).
 
 - A terminal running `codex resume <id>` goes to that thread before any thread looks for one by its folder.
 - A newer thread of the same folder whose own terminal is gone never takes it: the resumed session keeps its card and its tab, and Close types into its own terminal.
+- Only `codex resume <id>` names its own thread: its terminal is that thread's even when the thread is not in the list (cut at its newest threads, or gone), and no other takes it by folder; `codex fork <id>` runs a new thread, and its parent never takes its terminal (#812).
 
 CX-7. The board offers for a Codex session what Codex can do (AG-3): go to it, give it a text, start and resume sessions, a fork in a terminal, rename and close (CX-21), and its color: Codex has none, so the board keeps it (#438): the card's menu sets it, its card, its closed card and its terminal tab show it, and until one is chosen it is the one from its id (S-3), the same on the page and the server.
 

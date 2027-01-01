@@ -32,6 +32,17 @@ def _args(cmd):
         return (cmd or "").split()
 
 
+def _verb(cmd):
+    """CX-6a (#812): what a command line says of its thread: ("resume", id) runs that thread; ("fork", id) runs a new
+    thread made from id (the id is its parent's, not its own); (None, None) says nothing."""
+    args = _args(cmd)
+    for i, a in enumerate(args):
+        if a in ("resume", "fork"):
+            rest = [x for x in args[i + 1:] if not x.startswith("-")]
+            return (a, rest[0]) if rest else (a, None)
+    return None, None
+
+
 def _folder(proc):
     """CX-6: where a command line session works: its -C/--cd, else the process's folder."""
     a = _args(proc[4])
@@ -150,12 +161,19 @@ class Codex(Agent):
         free = sorted(ttys, key=lambda t: -(t[3] or 0))  # the newest process first
         # CX-6a (#789): a terminal that names its thread (codex resume <id>) is that thread's, before any thread looks for
         # one by its folder: a newer thread of the same folder, its own terminal gone, never takes it
-        named = {}
-        for t in threads:
-            x = next((x for x in free if t.get("id") and t["id"] in _args(x[4])), None)
-            if x and t.get("originator") != DESKTOP:
-                named[t["id"]] = x
+        # (#812) only `codex resume <id>` names its own thread; a terminal that resumes a thread not in the list (the
+        # list is cut at its newest threads, or the thread is gone) is still that thread's: no other takes it by folder;
+        # `codex fork <id>` runs a new thread: its parent never takes it
+        named, parent_of = {}, {}
+        for x in list(free):
+            verb, tid = _verb(x[4])
+            if verb == "resume" and tid:
+                named.setdefault(tid, x)
                 free.remove(x)
+            elif verb == "fork" and tid:
+                parent_of[x] = tid
+        desktop_ids = {t.get("id") for t in threads if t.get("originator") == DESKTOP}
+        named = {k: v for k, v in named.items() if k not in desktop_ids}
         out = []
         st = actions.load_state()
         left, colors = st.get("codex_left") or {}, st.get("codex_colors") or {}
@@ -179,7 +197,7 @@ class Codex(Agent):
             if not desktop:  # its own id on the command line (codex resume <id>), else the newest one in its folder
                 tty = named.get(sid)
                 if not tty:
-                    tty = next((x for x in free if _same(_folder(x), t.get("cwd"))), None)
+                    tty = next((x for x in free if _same(_folder(x), t.get("cwd")) and parent_of.get(x) != sid), None)
                     if tty:
                         free.remove(tty)
             if not desktop and not tty and status == "idle":
