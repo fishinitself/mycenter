@@ -264,19 +264,11 @@ def refs(r):
 
 
 def load_journal():
-    try:
-        with config.read_open(JOURNAL_PATH) as f:
-            j = json.load(f)
-        return j if isinstance(j, dict) else {}
-    except (OSError, ValueError):
-        return {}
+    return config.load_json(JOURNAL_PATH)  # ARCH-22
 
 
 def save_journal(j):
-    tmp = JOURNAL_PATH + ".tmp"
-    with config.private_open(tmp) as f:
-        json.dump(j, f)
-    os.replace(tmp, JOURNAL_PATH)
+    config.save_json(JOURNAL_PATH, j)
 
 
 _CACHE = {"key": None, "at": 0.0, "top": None}

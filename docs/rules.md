@@ -3001,6 +3001,14 @@ ARCH-21. **A test passes in any order** (#801).
 - A test that changes the board's shared state (the model's gates, caches) puts it back, and a test that reads it starts from a fresh board's state, whatever ran before.
 - A check runs the test that once leaked (a timed-out call closing the gate) before the tests it broke.
 
+ARCH-22. **No confirmation is not a confirmation of absence** (#803).
+
+- An action with consequences (writing over a file, removing a folder, closing a session, marking a task done) goes only on a positive fact; a failure to read, to ask or to list is never read as nothing there.
+- A JSON file of the board's is read and written by one pair, `config.load_json` and `config.save_json` (#804): missing, it starts empty; broken (not JSON, or not an object), it is kept aside as `<file>.broken` for the user and starts empty; unreadable for a moment, it gives `Unread`, empty to look at, which no save writes.
+- The Recaps history is read again after a failed read, and a save before it is read writes nothing; what came meanwhile joins what was on disk.
+- `config.json` whose root is not an object is unreadable, never an empty config.
+- Every other file the board replaces is a cache it rebuilds, or not JSON, each named with why in a check (`test_keep`).
+
 ## Gaps
 
 Where sources differ today; each is a candidate for the next piece of work.

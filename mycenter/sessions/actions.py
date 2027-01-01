@@ -13,19 +13,16 @@ STATE_PATH = os.path.join(DATA, "state.json")
 
 
 def load_state():
-    try:
-        with cfgmod.read_open(STATE_PATH) as f:
-            return assignments.normalize(json.load(f))  # ASG-16: queue entries from before it, read as entries
-    except Exception:
-        return {"notes": {}, "tasks": {}, "dir_by_prefix": {}}
+    """ARCH-22 (#804): the board's state; when state.json cannot be read now, an empty one no save writes back."""
+    st = cfgmod.load_json(STATE_PATH)
+    if isinstance(st, cfgmod.Unread):
+        return cfgmod.Unread({"notes": {}, "tasks": {}, "dir_by_prefix": {}})
+    return assignments.normalize(st or {"notes": {}, "tasks": {}, "dir_by_prefix": {}})  # ASG-16: old queue entries
 
 
 def save_state(st):
     """Only inside the state's lock (update_state, flush_links: ASG-18), so its .tmp is no one else's."""
-    tmp = STATE_PATH + ".tmp"
-    with cfgmod.private_open(tmp) as f:
-        json.dump(st, f, ensure_ascii=False, indent=1)
-    os.replace(tmp, STATE_PATH)
+    cfgmod.save_json(STATE_PATH, st, ensure_ascii=False, indent=1)
 
 
 _state_lock = threading.RLock()

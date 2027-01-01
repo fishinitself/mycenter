@@ -6,7 +6,7 @@ search per role. Bitbucket threads are re-read only for PRs that changed. Change
 events ("new commits", "approved by X", "CI failed", ...) that stay marked until the PR is seen.
 Reasons and events are codes; the page words them.
 """
-import json, os, re, threading, time
+import os, re, threading, time
 from concurrent.futures import ThreadPoolExecutor
 
 from ..settings import config as cfgmod
@@ -727,18 +727,14 @@ def _events(old, new, pr):
 
 
 def _load_store():
-    try:
-        with cfgmod.read_open(STORE) as f:
-            return json.load(f)
-    except Exception:
-        return {"fp": {}, "events": {}}
+    st = cfgmod.load_json(STORE)  # ARCH-22: an unread store stays Unread, so no save writes it back empty
+    st.setdefault("fp", {})
+    st.setdefault("events", {})
+    return st
 
 
 def _save_store(st):
-    tmp = STORE + ".tmp"
-    with cfgmod.private_open(tmp) as f:
-        json.dump(st, f)
-    os.replace(tmp, STORE)
+    cfgmod.save_json(STORE, st)
 
 
 def seen(key):

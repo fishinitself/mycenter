@@ -249,11 +249,61 @@ class Unreadable(ValueError):
     """The config file cannot be read (broken by hand): nothing can be changed through the board until it is fixed."""
 
 
+class Unread(dict):
+    """ARCH-22 (#804): what a file of the board's that could not be read gives: empty to look at, never written back
+    (save_json refuses it), so a read that failed never becomes a file with nothing in it."""
+
+
+class StoreUnreadable(OSError):
+    """ARCH-22: a write over a file that could not be read: refused, the file keeps what it holds."""
+
+
+def load_json(path):
+    """ARCH-22 (#804): a JSON object the board keeps in a file. Not there: {} (a first start). Not JSON or not an object
+    (broken by hand, or by a disk): set aside as <file>.broken, kept for the user, and {}. Cannot be read (a passing
+    error: permissions, a disk, a lock): Unread, which no save writes."""
+    try:
+        text = read_text(path)
+    except FileNotFoundError:
+        return {}
+    except OSError as e:
+        print(time.strftime("%H:%M:%S"), f"{os.path.basename(path)} cannot be read now ({e}): nothing is written over it",
+              file=sys.stderr, flush=True)
+        return Unread()
+    try:
+        d = json.loads(text)
+        if isinstance(d, dict):
+            return d
+        raise ValueError(f"its root is a JSON {type(d).__name__}, not an object")
+    except ValueError as e:
+        try:
+            os.replace(path, path + ".broken")
+        except OSError:
+            return Unread()
+        print(time.strftime("%H:%M:%S"), f"{os.path.basename(path)} was broken ({e}): kept as {os.path.basename(path)}.broken",
+              file=sys.stderr, flush=True)
+        return {}
+
+
+def save_json(path, data, **dump):
+    """ARCH-22 (#804): write a JSON file of the board's at once (a temporary file, then a rename); never what a failed
+    read gave (Unread): StoreUnreadable, the file keeps what it holds."""
+    if isinstance(data, Unread):
+        raise StoreUnreadable(f"{os.path.basename(path)} could not be read: not written over")
+    tmp = path + ".tmp"
+    with private_open(tmp) as f:
+        json.dump(data, f, **dump)
+    os.replace(tmp, path)
+
+
 def user_config():
-    """The config file as written by the user (no defaults merged in)."""
+    """The config file as written by the user (no defaults merged in). CFG (#804): a root that is not an object is
+    unreadable, never an empty config a save would write over it."""
     try:
         d = json.loads(read_text(PATH))
-        return d if isinstance(d, dict) else {}
+        if not isinstance(d, dict):
+            raise ValueError(f"its root is a JSON {type(d).__name__}, not an object")
+        return d
     except FileNotFoundError:
         return {}
     except ValueError as e:
