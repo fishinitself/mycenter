@@ -918,7 +918,7 @@ for (const lang of langs) {
 }
 
 {  // M-0e (#627 B, C): whether an object waits for me is waitsForMe (the server's needs_me), in every view
-  const js = ["board.js", "inbox.js", "map.js", "util.js", "chips.js", "sessions.js", "summary.js", "search.js"].map(f => [f, fs.readFileSync(path.join(STATIC, "js", f), "utf8")]);
+  const js = ["board.js", "inbox.js", "map.js", "util.js", "chips.js", "sessions.js", "summary.js", "search.js", "query.js"].map(f => [f, fs.readFileSync(path.join(STATIC, "js", f), "utf8")]);
   for (const [f, src] of js) for (const w of ["urgent: pr.category", "urgent: m.group", "urgent: !!it.urgent", "live.role === \"reviewer\" || live.category", "me: true, question", "p.kind === \"msg\") return \"me\""])
     if (src.includes(w)) fail("M-0e (#627 C): " + f + " decides itself whether an object waits for me: " + w);
   for (const [f, src] of js) if (f !== "util.js" && /[.!]needs_me\b/.test(src.replace(/\/\/[^\n]*/g, ""))) fail("M-0e (#627 C): " + f + " reads needs_me itself; ask waitsForMe");
@@ -930,7 +930,7 @@ for (const lang of langs) {
   const got = [sinceOf({lane: "busy", status_since: 100, entry: e(500)}), sinceOf({lane: "me", status_since: 100, entry: e(500)}),
     sinceOf({lane: "me", status_since: 100, label: {code: "pr_waits"}, entry: e(500)}), sinceOf({lane: "done", status_since: 900, entry: e(500)})];
   if (got.join() !== "100,500,100,900") fail("M-0f (#627 D): since " + got.join());
-  const js = ["board.js", "inbox.js", "map.js", "sessions.js", "chips.js", "summary.js", "search.js"].map(f => [f, fs.readFileSync(path.join(STATIC, "js", f), "utf8")]);
+  const js = ["board.js", "inbox.js", "map.js", "sessions.js", "chips.js", "summary.js", "search.js", "query.js"].map(f => [f, fs.readFileSync(path.join(STATIC, "js", f), "utf8")]);
   for (const [f, src] of js) for (const w of ["Math.max(s.status_since", "now - (s.status_since", "Math.round(s / 3600)", "function mapSince("])
     if (src.includes(w)) fail("M-0f (#627 D, E): " + f + " decides a since or an age itself: " + w);
   if (!fnSrc("inbox.js", "rsAge").includes("ago(")) fail("M-0f (#627 E): the Radar's age is not the one format");
@@ -942,7 +942,7 @@ for (const lang of langs) {
     recapFresh(s("me", 100), {at: 300, cutoff: iso(90)}), recapFresh(s("me", 100), {at: 300, cutoff: iso(100)}), recapFresh(s("me", 100, 150), {at: 120}),
     recapFresh(null, {at: 1}), recapFresh(s("me", 100), null)];
   if (got.join() !== "true,false,false,false,true,false,false,false") fail("M-0g (#627 F): recap freshness " + got.join());
-  const js = ["board.js", "inbox.js", "sessions.js", "chips.js", "map.js", "search.js"].map(f => [f, fs.readFileSync(path.join(STATIC, "js", f), "utf8")]);
+  const js = ["board.js", "inbox.js", "sessions.js", "chips.js", "map.js", "search.js", "query.js"].map(f => [f, fs.readFileSync(path.join(STATIC, "js", f), "utf8")]);
   for (const [f, src] of js) for (const w of ["tsSec(rc.cutoff) >=", "> rc.at + 5", "<= x.at + 1", "(RECAPS.get(by.entry.id) || {}).next"])
     if (src.includes(w)) fail("M-0g (#627 F): " + f + " decides itself whether a recap is current: " + w);
 }
@@ -957,7 +957,7 @@ for (const lang of langs) {
     prName("https://github.com/o/web/pull/7", true), prName("https://gl.example/g/api/-/merge_requests/3", true), prName("api!12", true),
     prName({label: "web#9", ref: "https://x/y"}, true), prName({ref: "https://bb.example/projects/P/repos/core/pull-requests/41"})];
   if (got.join("|") !== "api!12|!12|web#7|#7|!3|!12|#9|core#41") fail("M-0i (#627 H): names " + got.join("|"));
-  const js = ["board.js", "inbox.js", "map.js", "util.js", "chips.js", "sessions.js", "summary.js", "search.js", "dialogs.js"].map(f => [f, fs.readFileSync(path.join(STATIC, "js", f), "utf8")]);
+  const js = ["board.js", "inbox.js", "map.js", "util.js", "chips.js", "sessions.js", "summary.js", "search.js", "dialogs.js", "query.js"].map(f => [f, fs.readFileSync(path.join(STATIC, "js", f), "utf8")]);
   for (const [f, src] of js) for (const w of ['"#" + ((', '"#" + o.key.split', ".label || prLabel(", 'o.ref.replace(/^https?:', '(pr.src === "GL" ? "!" : "#") + pr.id'])
     if (src.replace(fnSrc("util.js", "prName"), "").replace(fnSrc("util.js", "prRef"), "").includes(w)) fail("M-0i (#627 H): " + f + " names a pull request itself: " + w);
 }
@@ -975,7 +975,7 @@ for (const lang of langs) {
   }
 }
 {  // M-0k (#627 L): working is the session's lane (the server's one answer), never the process's raw status
-  for (const f of ["board.js", "inbox.js", "map.js", "sessions.js", "search.js", "dialogs.js", "summary.js", "util.js", "chips.js"])
+  for (const f of ["board.js", "inbox.js", "map.js", "sessions.js", "search.js", "dialogs.js", "summary.js", "util.js", "chips.js", "query.js"])
     if (/\.status [!=]== "busy"/.test(fs.readFileSync(path.join(STATIC, "js", f), "utf8"))) fail("M-0k (#627 L): " + f + " reads working from the raw status, not the lane");
 }
 {  // M-0l (#627 N): what can be done with a session is its agent's caps (AG-3), never a guess from the agent's name
@@ -1102,7 +1102,7 @@ for (const f of modules) {
 }
 // ARCH-14: index.html loads one script from a file, the entry module main.js (beside it only its inline scripts: the
 // theme before the first paint, the token); main.js starts the page's scripts in this order, after every module ran
-const ORDER = ["cfg.js", "commands.js", "page.js", "i18n.js", "util.js", "chips.js", "sessions.js", "map.js", "inbox.js", "board.js", "settings.js", "dialogs.js", "search.js", "summary.js", "main.js"];
+const ORDER = ["cfg.js", "commands.js", "page.js", "query.js", "i18n.js", "util.js", "chips.js", "sessions.js", "map.js", "inbox.js", "board.js", "settings.js", "dialogs.js", "search.js", "summary.js", "main.js"];
 if ([...files].sort().join() !== [...ORDER].sort().join()) fail("ARCH-14: the page's scripts are " + files.join() + "; check_page's ORDER says " + ORDER.join());
 {
   const tags = [...html.matchAll(/<script\b([^>]*)>/g)].map(m => m[1]);
@@ -1110,16 +1110,21 @@ if ([...files].sort().join() !== [...ORDER].sort().join()) fail("ARCH-14: the pa
   if (loaded.length !== 1 || !/^\s*type="module" src="\/js\/main\.js"\s*$/.test(loaded[0])) fail("ARCH-14: index.html loads " + JSON.stringify(loaded) + "; only the entry module /js/main.js");
   for (const a of tags) if (/\b(async|defer|nomodule)\b/.test(a)) fail("ARCH-14: a script loads async, deferred or nomodule: " + a);
 }
+{  // RAD-14, #745: a list's row is dismissed by one id from every view (the Radar's row, a card chip's menu): its id,
+  // its version and the source's item, so the source hears it too
+  const u = fs.readFileSync(path.join(STATIC, "js", "util.js"), "utf8");
+  const fD = new Function((u.match(/^const fD = [^\n]*/m) || [""])[0] + "; return fD;")();
+  const got = JSON.stringify(fD("lists", {kind: "jira", id: 7, sig: "s1", key: "ABC-1", title: "T"}));
+  if (got !== JSON.stringify({did: "f:lists:7", dsig: "s1", attn: ["jira", 7, "ABC-1 T", "lists"]})) fail("RAD-14: a list row's dismiss " + got);
+  if (!/\.\.\.fD\(name, it\)/.test(fnSrc("inbox.js", "ibFeed"))) fail("RAD-14: the Radar's list row is not dismissed by fD");
+}
 // ARCH-19 (#745, G61): the page's layers. cfg.js and commands.js import nothing, i18n.js only cfg.js, util.js only
 // those (and the state modules, which import only each other): the base every view stands on imports no view, so it
-// can be read and tested alone. The views stand in LAYERS, lowest first: a view imports from those below it, and asks
-// one above it through commands.js (UP.<verb>). UPWARD is what still goes up, name by name: it may only shrink (an
-// import up not in it, or one in it that is gone, fails); empty, no cycle is left.
+// can be read and tested alone. The views stand in LAYERS, lowest first: a view imports only from those below it, and
+// asks one above it through commands.js (UP.<verb>); so the page has no import cycle at all (#745 ended the last one).
 {
-  const BASE = {"cfg.js": [], "commands.js": [], "page.js": [], "i18n.js": ["cfg.js"], "util.js": ["cfg.js", "i18n.js"]};  // and the state modules (ARCH-10)
-  const LAYERS = ["sessions.js", "inbox.js", "chips.js", "board.js", "dialogs.js", "map.js", "search.js", "settings.js"];
-  const UPWARD = ["board.MATCH <- inbox", "board.SEARCH <- inbox", "board.qHit <- inbox", "board.qWords <- inbox",
-    "board.sessHit <- inbox", "chips.objTree <- sessions", "chips.sumLine <- sessions", "dialogs.taskRow <- board"];
+  const BASE = {"cfg.js": [], "commands.js": [], "page.js": [], "query.js": ["util.js"], "i18n.js": ["cfg.js"], "util.js": ["cfg.js", "i18n.js"]};  // and the state modules (ARCH-10)
+  const LAYERS = ["chips.js", "sessions.js", "inbox.js", "board.js", "dialogs.js", "map.js", "search.js", "settings.js", "summary.js"];
   const read = rel => fs.readFileSync(path.join(STATIC, "js", rel), "utf8");
   const importsOf = (rel, src) => [...src.matchAll(/^import\s[^;]*?\sfrom\s+"(\.[^"]+)";/gm)]
     .map(m => path.posix.normalize(path.posix.join(path.posix.dirname(rel), m[1])));
@@ -1150,11 +1155,11 @@ if ([...files].sort().join() !== [...ORDER].sort().join()) fail("ARCH-14: the pa
   const upward = [];
   for (const f of LAYERS) for (const m of read(f).matchAll(/^import\s*\{([^}]*)\}\s*from\s+"\.\/([\w.]+)";/gm))
     if (LAYERS.indexOf(m[2]) > LAYERS.indexOf(f)) for (const n of m[1].split(",").map(x => x.trim()).filter(Boolean)) upward.push(`${m[2].replace(".js", "")}.${n} <- ${f.replace(".js", "")}`);
-  const newUp = upward.filter(x => !UPWARD.includes(x)), gone = UPWARD.filter(x => !upward.includes(x));
-  if (newUp.length) fail("ARCH-19: a view imports from one above it: " + newUp.join(", ") + "; ask through commands.js (UP), or move the name down");
-  if (gone.length) fail("ARCH-19: check_page's UPWARD still lists " + gone.join(", ") + ": it is gone, take it off the list");
-  const out = cycles(graph).filter(c => c.some(x => !LAYERS.includes(x)));
-  if (out.length) fail("ARCH-19: an import cycle reaches past the views: [" + out.map(c => c.join(", ")).join("] [") + "]");
+  if (upward.length) fail("ARCH-19: a view imports from one above it: " + upward.join(", ") + "; ask through commands.js (UP), or move the name down");
+  const found = cycles(graph);
+  if (found.length) fail("ARCH-19: the page's scripts import in a cycle: [" + found.map(c => c.join(", ")).join("] [") + "]");
+  const unplaced = files.filter(f => !LAYERS.includes(f) && !Object.keys(BASE).includes(f) && f !== "main.js");
+  if (unplaced.length) fail("ARCH-19: " + unplaced.join(", ") + " stands in no layer: put it in BASE or LAYERS");
   {  // commands.js: one list of verbs, each wired once in main.js and asked somewhere; asked only by name
     const names = [...(read("commands.js").match(/const NAMES = Object\.freeze\(\[([^\]]*)\]\)/) || ["", ""])[1].matchAll(/"(\w+)"/g)].map(m => m[1]);
     const wired = [...(read("main.js").match(/wireCommands\(\{([\s\S]*?)\}\);/) || ["", ""])[1].matchAll(/(\w+): \(\.\.\.a\) => (\w+)\(\.\.\.a\)/g)];
@@ -1166,6 +1171,13 @@ if ([...files].sort().join() !== [...ORDER].sort().join()) fail("ARCH-14: the pa
     for (const n of names) if (!asked.has(n)) fail("ARCH-19: the command " + n + " is asked nowhere: take it off");
     for (const n of asked) if (!names.includes(n)) fail("ARCH-19: UP." + n + " is not a command (commands.js NAMES)");
     if (!/^wireCommands\(/m.test(read("main.js").split(/^start\w+\(\)/m)[0])) fail("ARCH-19: main.js starts a script before it wires the commands");
+    const ownerOf = {};  // a command's owner: the script main.js imports it from
+    for (const m of read("main.js").matchAll(/^import\s*\{([^}]*)\}\s*from\s+"\.\/([\w.]+)";/gm)) for (const n of m[1].split(",").map(x => x.trim())) ownerOf[n] = m[2];
+    for (const f of files) for (const n of new Set([...read(f).replace(/\/\/[^\n]*/g, "").matchAll(/\bUP\.(\w+)/g)].map(m => m[1]))) {
+      const own = ownerOf[n];
+      if (!LAYERS.includes(f)) fail(`ARCH-19: ${f} asks UP.${n}; only a view asks a view above it`);
+      else if (!(LAYERS.indexOf(own) > LAYERS.indexOf(f))) fail(`ARCH-19: ${f} asks UP.${n} of ${own}, which is not above it: import it`);
+    }
     const C = new Function(read("commands.js").replace(/^export \{[^}]*\};\s*$/m, "") + "; return {UP, wireCommands};")();
     const throws = (f, said = /./) => { try { f(); return false; } catch (x) { return said.test(x.message); } };
     if (!throws(() => C.UP[names[0]](), /is not wired \(main\.js\)/)) fail("ARCH-19: a command not wired yet does not say so");

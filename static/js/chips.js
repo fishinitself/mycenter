@@ -1,11 +1,9 @@
 import {UP} from "./commands.js";
 import Radar from "./state/radar.js";
 import {t} from "./i18n.js";
-import {PR_ST, api, buildState, buildsState, chipWrap, el, gi, icon, keyUrl, link, nodeOf, prName, tcCounts, tcLabel, tcStyle,
-  toast} from "./util.js";
-import {CHAINS, cardResize, openOwn, splitKey, splitPr, toggleChain} from "./sessions.js";
-import {catDot, dismiss, feedAsk, hideRef, ibFeed, mD, mailAsk, mailWhen, prAsk, prCatLabel, prD, prReason, prSeen,
-  showRef} from "./inbox.js";
+import {PR_ST, api, buildState, buildsState, catDot, chipWrap, el, fD, gi, icon, keyUrl, link, mD, mailWhen, nodeOf,
+  prCatLabel, prD, prName, prReason, tcCounts, tcLabel, tcStyle, toast} from "./util.js";
+import {CHAINS} from "./page.js";
 
 // G61 (#745) step 1: a card's objects as the views draw them (chips, the folded card's summary line, the open card's
 // tree, a build chain's pipeline). They call the views (go to a session, a PR's menu, refresh), so they sit above util.js,
@@ -33,9 +31,9 @@ function taskChip(o, sid, extra) {  // extra: more menu items (the map's "focus"
     // CARD-12: what can be done follows the role: own (unlink one linked by hand), has its own session (go there),
     // mention (make it own, split it off); any but own can be hidden
     mine && o.linked ? [t("unlink"), () => unlinkKey(sid, k)] : null,
-    own ? [t("cmGoto"), () => openOwn(own), own.name] : !mine ? [t("cmMakeOwn"), () => makeOwn(sid, k)] : null,
-    !mine && !own ? [t("cmSplit"), () => splitKey(sid, k)] : null,
-    ...chipEnd(ex.end, mine ? null : [t("cmRemove"), () => hideRef(sid, k)])];
+    own ? [t("cmGoto"), () => UP.openOwn(own), own.name] : !mine ? [t("cmMakeOwn"), () => makeOwn(sid, k)] : null,
+    !mine && !own ? [t("cmSplit"), () => UP.splitKey(sid, k)] : null,
+    ...chipEnd(ex.end, mine ? null : [t("cmRemove"), () => UP.hideRef(sid, k)])];
   return chipWrap(c, (mine ? "mine " : "") + (own ? "owned" : ""), items);
 }
 function prChip(o, sid, extra) {
@@ -49,8 +47,8 @@ function prChip(o, sid, extra) {
   const label = prName(o);
   const ex = chipExtra(extra);
   const items = [{head: label + " · " + t(mine ? "cmOwnPr" : own ? "cmHasOwn" : "cmMention")}, [t("cmOpenPr"), () => window.open(o.ref, "_blank")], ...ex.act,
-    own ? [t("cmGoto"), () => openOwn(own), own.name] : !mine ? [t("cmSplit"), () => splitPr(sid, live || {url: o.ref, label})] : null,
-    ...chipEnd(ex.end, mine ? null : [t("cmRemove"), () => hideRef(sid, o.ref)])];
+    own ? [t("cmGoto"), () => UP.openOwn(own), own.name] : !mine ? [t("cmSplit"), () => UP.splitPr(sid, live || {url: o.ref, label})] : null,
+    ...chipEnd(ex.end, mine ? null : [t("cmRemove"), () => UP.hideRef(sid, o.ref)])];
   if (mine) a.title = t("cmOwnPr") + "\n" + a.title;
   return chipWrap(a, mine ? "mine" : own ? "owned" : "", items);
 }
@@ -68,7 +66,7 @@ function chainChip(g, cardId, graph) {
   const wrap = el("span", {class: "chain"},
     tcIc(link(g.chain_url, "TC " + g.title + " · " + tcCounts(g), (g.project_path || g.title) + (g.server ? "\n" + g.server : "") + "\n" + t("chainTip"), "color:" + col)));
   const isOpen = cardId && CHAINS.has(cardId + "|" + g.chain_url);
-  const tog = el("button", {class: "chip", title: t("chainGraph"), onclick: ev => { ev.stopPropagation(); toggleChain(cardId + "|" + g.chain_url); }});
+  const tog = el("button", {class: "chip", title: t("chainGraph"), onclick: ev => { ev.stopPropagation(); UP.toggleChain(cardId + "|" + g.chain_url); }});
   tog.append(el("span", {class: "chev" + (isOpen ? " down" : "")}));
   if (isOpen && graph) graph(el("div", {class: "chain-members"}, chainGraph(g)));
   wrap.append(tog);
@@ -106,7 +104,7 @@ const treeOpen = (sid, key) => { const v = TREE[sid + "|" + key]; return v === u
 function saveTree() { try { localStorage.setItem("mc.tree", JSON.stringify(TREE)); } catch (_) {} }
 function treeSet(sid, key, open) {
   TREE[sid + "|" + key] = open; saveTree();
-  cardResize(sid);  // CARD-17: the user opened or folded a node: the card may grow
+  UP.cardResize(sid);  // CARD-17: the user opened or folded a node: the card may grow
   UP.redraw();
 }
 // a gone session's choices go with it
@@ -138,9 +136,9 @@ const titleOf = n => n.title ? el("span", {class: "tn-t", text: n.title, title: 
 function carriedItems(n, chipOf) {
   // #145: "Seen" is the Radar row's own word and act (its news read, the row off the Radar)
   const pr = n.carried, q = n.question, m = n.mail;
-  if (pr) return {act: [[t("prAsk"), () => prAsk(pr)]], end: [[t("rsSeen"), () => { prSeen(pr); dismiss(prD(pr)); }]]};
-  if (q) return {act: [[t("prAsk"), () => feedAsk(q.name, q.it)]], end: [[t("rsSeen"), () => dismiss(ibFeed(q.name, q.it))]]};
-  if (m) return {act: [m.web ? [t("mailOpen"), () => window.open(m.web, "_blank")] : null, [t("prAsk"), () => mailAsk(m)]], end: [[t("rsSeen"), () => dismiss(mD(m))]]};
+  if (pr) return {act: [[t("prAsk"), () => UP.prAsk(pr)]], end: [[t("rsSeen"), () => { UP.prSeen(pr); UP.dismiss(prD(pr)); }]]};
+  if (q) return {act: [[t("prAsk"), () => UP.feedAsk(q.name, q.it)]], end: [[t("rsSeen"), () => UP.dismiss(fD(q.name, q.it))]]};
+  if (m) return {act: [m.web ? [t("mailOpen"), () => window.open(m.web, "_blank")] : null, [t("prAsk"), () => UP.mailAsk(m)]], end: [[t("rsSeen"), () => UP.dismiss(mD(m))]]};
   return {act: [], end: []};
 }
 function objTree(s, embedded, tid = s.entry.id) {
@@ -173,13 +171,13 @@ function objTree(s, embedded, tid = s.entry.id) {
     if (!items.length) continue;
     const open = treeOpen(tid, "grp:" + k);
     rows.push(el("div", {class: "tn tn-grp"}, fold("grp:" + k, open), el("span", {class: "tn-g"}, gi(ic), ` ${t(lbl)} (${items.length})`),
-      k === "hidden" && open ? el("button", {class: "mini-btn", text: t("showAllHidden"), onclick: ev => { ev.stopPropagation(); hideRef(sid, null, true); }}) : null));
+      k === "hidden" && open ? el("button", {class: "mini-btn", text: t("showAllHidden"), onclick: ev => { ev.stopPropagation(); UP.hideRef(sid, null, true); }}) : null));
     if (!open) continue;
     for (const n of items) {  // a line each, with its title (CARD-23)
       const chip = k === "done" && n.kind === "branch" ? branchChip(n) : k !== "hidden" ? (n.kind === "task" ? taskChip(n, sid) : n.kind === "pr" ? prChip(n, sid) : buildChip(n.ref))
         : el("span", {class: "chip muted"}, ...(o => o.icon ? [gi(o.icon), " " + o.label] : [o.label])(nodeOf(n)));  // M-0m
       rows.push(el("div", {class: "tn" + (n.done ? " done" : ""), style: "--d:1"}, el("span", {class: "tn-f"}), chip, titleOf(n),
-        k === "hidden" ? el("button", {class: "mini-btn", text: t("showOne"), onclick: ev => { ev.stopPropagation(); showRef(sid, n.ref); }}) : null));
+        k === "hidden" ? el("button", {class: "mini-btn", text: t("showOne"), onclick: ev => { ev.stopPropagation(); UP.showRef(sid, n.ref); }}) : null));
     }
   }
   return rows.length ? el("div", {class: "otree"}, ...rows) : null;

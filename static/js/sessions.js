@@ -6,7 +6,7 @@ import {$, COLORS, ago, api, askText, assignWord, carriedTree, chipMenu, closeCh
   keyUrl, md, menuRow, otherAgent, prLabel, prName, recapFresh, renameBtn, sesKey, sesName, sesParts, sesTitle,
   sinceOf, toast, tsSec} from "./util.js";
 import {objTree, sumLine} from "./chips.js";
-import {FRONT, LAST, LIVE_IDS, VIEW} from "./page.js";
+import {CHAINS, FRONT, LAST, LIVE_IDS, VIEW, setChains} from "./page.js";
 // ---- session properties ----
 function modelShort(m) { return (m || "").replace(/^claude-/, "").replace(/-(\d+)-(\d+)$/, " $1.$2").replace(/-(\d+)$/, " $1"); }
 function ctxWindow(m) {
@@ -272,7 +272,7 @@ function saveOpen() {
 // what stays open: folds ("grp:") and archive cards ("a:") as they are, live cards while their session is live
 function keepOpen(open, liveIds) { return new Set([...open].filter(k => k.includes(":") || liveIds.has(k))); }
 function collapseAll() {
-  OPEN = new Set([...OPEN].filter(k => k.startsWith("grp:"))); CHAINS = new Set(); cardResize();
+  OPEN = new Set([...OPEN].filter(k => k.startsWith("grp:"))); setChains(new Set()); cardResize();
   try { localStorage.setItem("mc.chains", "[]"); } catch (_) {}
   saveOpen(); UP.rebuild(); UP.renderArchive(); UP.renderPrs();
 }
@@ -306,9 +306,6 @@ function toggle(id) {
   // SPD-6: only what shows the fold: the sessions, or an archive card; the Radar does not read it
   if (String(id).startsWith("a:")) UP.renderArchive(); else { UP.redraw(); }
 }
-let CHAINS = new Set();
-function setChains(x) { CHAINS = x; }
-try { CHAINS = new Set(JSON.parse(localStorage.getItem("mc.chains") || "[]")); } catch (_) {}
 function toggleChain(k) {
   cardResize(k.split("|")[0]);
   CHAINS.has(k) ? CHAINS.delete(k) : CHAINS.add(k);
@@ -725,7 +722,7 @@ function opsPaint() {  // the texts in place: the cards are not drawn again for 
 function tickOps() { setInterval(() => { if (OPS.size || document.querySelector("#lSess > .card.closing")) opsPaint(); }, 1000); }
 // #756: what this script does once at the page's start, called by main.js once every module has run
 function startSessions() { tickSince(); wireResize(); tickOps(); }
-export {startSessions, CHAINS, OPEN, OPS, PROPS, RECAPS, applyProps, archCard, askInApp, atPointer, cardHeights, cardMenu,
-  cardResize, collapseAll, goTo, inApp, keepOpen, liveCard, meWhy, nowText, opApi, opNode, openLabels, openOwn,
-  openProps, openSession, openingMsg, opsCheck, opsPaint, placeLostText, queued, recapMark, resumeOrHand, saveOpen,
-  setChains, setOpen, setRecaps, since, snoozeUntil, splitKey, splitPr, stateOf, toggleChain};
+export {startSessions, applyProps, archCard, askInApp, atPointer, cardHeights, cardMenu, cardResize, collapseAll,
+  goTo, inApp, keepOpen, liveCard, meWhy, nowText, opApi, OPEN, openingMsg, openLabels, openOwn, openProps,
+  openSession, opNode, OPS, opsCheck, opsPaint, placeLostText, PROPS, queued, recapMark, RECAPS, resumeOrHand,
+  saveOpen, setOpen, setRecaps, since, snoozeUntil, splitKey, splitPr, stateOf, toggleChain};

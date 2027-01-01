@@ -2,10 +2,11 @@
 // load something a view above it owns (the Board drawn again, a dialog opened, the archive reloaded) it calls the
 // command here, never the owner's function: so no view imports one above it. Commands are verbs only, never data.
 // main.js wires each to its owner once, before any start; a command not wired, or wired twice, or not in NAMES, throws.
-const NAMES = Object.freeze(["applyConfig", "askDone", "ccLaunch", "handOver", "loadArchive", "mapApply",
-  "mapSetFocus", "mapView", "openClose", "openCreate", "openFind", "openPicker", "openSettings", "paceKick",
-  "paintViewBtns", "pickView", "prNewSession", "rebuild", "redraw", "refresh", "renderArchive", "renderPower",
-  "renderPrs", "searchDone", "setPanelCount"]);
+const NAMES = Object.freeze(["applyConfig", "askDone", "cardResize", "ccLaunch", "dismiss", "feedAsk", "handOver",
+  "hideRef", "loadArchive", "mailAsk", "mapApply", "mapSetFocus", "mapView", "openClose", "openCreate", "openFind",
+  "openOwn", "openPicker", "openSettings", "paceKick", "paintViewBtns", "pickView", "prAsk", "prNewSession",
+  "prSeen", "rebuild", "redraw", "refresh", "renderArchive", "renderPower", "renderPrs", "searchDone", "searchTasks",
+  "setPanelCount", "showRef", "splitKey", "splitPr", "toggleChain"]);
 const SLOT = {};
 const UP = Object.freeze(Object.fromEntries(NAMES.map(n => [n, (...a) => {
   if (!SLOT[n]) throw new Error("command " + n + " is not wired (main.js)");
