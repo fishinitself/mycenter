@@ -2381,6 +2381,7 @@ PANE-9. The explicit board filter narrows Sessions, Tasks, the Radar, Recaps and
 
 - An issue's key, a pull request's link or repo#12 names one thing: what is exactly it comes first in each pane (ABC-1 before ABC-12; on the Radar above the strip, out of a folded tail too), and a pull request is found by its link and by its name alike.
 - A found thing acted on ends the search, and "↩" by the box brings it back.
+- One rule on the page and in the archive, for GitHub, Bitbucket, GitLab (`repo!7`, `/-/merge_requests/7`) and Gitea (`/pulls/7`); a task linked by hand is one of a session's names in the archive too; a thing's rank is the better of its names' and its text's; the same query is asked again once the board has read the sessions anew (#842).
 
 PANE-10. The legacy board-filter archive below Sessions costs nothing while folded: the board reads only how many past sessions there are.
 

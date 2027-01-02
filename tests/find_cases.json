@@ -22,5 +22,11 @@
  ["api.v2#7", "https://b.example.com/projects/P/repos/api.v2/pull-requests/7", "", 2],
  ["#12", "web#12", "", 1],
  ["abc-1 login", "ABC-1 login", "", 1],
- ["a(b", "a(b", "", 1]
+ ["a(b", "a(b", "", 1],
+ ["service!7", "https://gitlab.example.com/grp/service/-/merge_requests/7", "", 2],
+ ["https://gitlab.example.com/grp/service/-/merge_requests/7", "service!7", "", 2],
+ ["service!7", "https://gitlab.example.com/grp/service/-/merge_requests/70", "", 0],
+ ["service#7", "https://gitea.example.com/owner/service/pulls/7", "", 2],
+ ["https://gitea.example.com/owner/service/pulls/7", "service#7", "", 2],
+ ["https://gitea.example.com/owner/service/pulls/7", "x", "see service!7", 1]
 ]

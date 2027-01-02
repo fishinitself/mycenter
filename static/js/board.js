@@ -852,6 +852,7 @@ async function refresh() {
     const d = LAST && refresh.local ? LAST : await stateGet();
     setLast(d); setFront(d.front || {});
     setRecaps(new Map((d.recaps || []).map(x => [x.sid, x])));  // REC-5: the cards show them
+    if (!refresh.local && qWords().length) searchMatch(d.now).then(ch => { if (ch) { redraw(); renderInbox(); } });  // #842
     if (!refresh.local && assignmentsFrom(d.assignments)) { const tb = $("lTurn"); if (tb) tb.dataset.sig = ""; }  // ASG-6: before the rows are drawn
     if (!refresh.local) {
       followSources(d.radar && d.radar.sources);
@@ -972,7 +973,7 @@ function searchInfo() {
     : Q_BACK ? el("button", {class: "link qback", title: t("qBackTip"), onclick: () => { $("q").value = Q_BACK; $("q").oninput(); }}, gi("undo"), " " + cutTo(Q_BACK, 40)) : "");
 }
 async function runSearch() {
-  await searchMatch();  // #613
+  await searchMatch(LAST && LAST.now);  // #613
   await redraw();
   renderInbox(); await UP.searchTasks(); searchInfo();
 }

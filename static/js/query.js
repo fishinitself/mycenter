@@ -24,21 +24,27 @@ function qHit(names, rest, q = $("q").value) {
 // exact ones first, the order else kept
 const qFirst = (xs, hit) => xs.map(x => [hit(x), x]).filter(([h]) => h).sort((a, b) => b[0] - a[0]).map(([, x]) => x);
 const qWords = () => $("q").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-// #613: the whole text of the sessions and recaps (not in the poll) is searched by the server, once per query
-let MATCH = {q: "", live: new Set(), recaps: new Set()};
-async function searchMatch() {
+// #613: the whole text of the sessions and recaps (not in the poll) is searched by the server, once per query and
+// board answer: #842: the same query asks again once the board has read the sessions anew (ver: that answer's time)
+let MATCH = {q: "", ver: null, live: new Set(), recaps: new Set()};
+// true when what it matched changed
+async function searchMatch(ver = null) {
   const q = qWords().join(" ");
-  if (q === MATCH.q) return;
-  if (!q) { MATCH = {q, live: new Set(), recaps: new Set()}; return; }
+  if (q === MATCH.q && ver === MATCH.ver) return false;
+  if (!q) { MATCH = {q, ver, live: new Set(), recaps: new Set()}; return false; }
   try {
     const r = await api("/api/match", {q});
-    if (qWords().join(" ") === q) MATCH = {q, live: new Set(r.live || []), recaps: new Set(r.recaps || [])};
-  } catch (_) {}
+    if (qWords().join(" ") !== q) return false;
+    const was = MATCH, sig = m => [...m.live].sort() + "|" + [...m.recaps].sort();
+    MATCH = {q, ver, live: new Set(r.live || []), recaps: new Set(r.recaps || [])};
+    return was.q !== q || sig(was) !== sig(MATCH);
+  } catch (_) { return false; }
 }
 function sessHit(s) {
   const e = s.entry, prs = [...(s.prs || []).map(p => prRef(p) + " " + p.url), ...(e.prs || []), ...(e.pr_links || []), ...((s.links || {}).prs || []).map(p => p.url || "")];
-  return (MATCH.q === qWords().join(" ") && MATCH.live.has(e.id) ? 1 : 0) || qHit([s.links?.repo, s.name, s.focus, e.title, e.ai_title, e.branch, ...(e.keys || []), ...(s.linked || []), ...prs, ...(s.waits || []).map(w => w[1].key)].filter(Boolean).join(" "),
-    [s.short, e.cwd, e.last_prompt, e.last_text, e.away, ...(s.prs || []).map(p => p.title), ...(s.waits || []).map(w => w[1].title)].filter(Boolean).join(" "));
+  // #842: the better of the two: its names may name the query exactly (2) though its text matched too (1)
+  return Math.max(MATCH.q === qWords().join(" ") && MATCH.live.has(e.id) ? 1 : 0, qHit([s.links?.repo, s.name, s.focus, e.title, e.ai_title, e.branch, ...(e.keys || []), ...(s.linked || []), ...prs, ...(s.waits || []).map(w => w[1].key)].filter(Boolean).join(" "),
+    [s.short, e.cwd, e.last_prompt, e.last_text, e.away, ...(s.prs || []).map(p => p.title), ...(s.waits || []).map(w => w[1].title)].filter(Boolean).join(" ")));
 }
 
 export {MATCH, SEARCH, qFirst, qHit, qWords, searchMatch, sessHit};
