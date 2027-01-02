@@ -217,6 +217,35 @@ class Moves(unittest.TestCase):
         self.assertEqual(moves - seen, set(), "moves the random lives never made")
 
 
+class Closed(unittest.TestCase):
+    def test_a_closed_session_keeps_its_mark(self):
+        """ASG-25 (#818): a working task whose session closed takes the mark its own turn ended with, from the closed
+        session's log; with no log, or a later turn's mark, it is not known."""
+        log = {"prompts": [[T0 + 60, core.prompt_key("A")]], "turn_mark": {"mark": "👉", "since": T0 + 120}}
+        for closed, want in ((lambda s: log, "👉"), (None, None), (lambda s: None, None),
+                             (lambda s: dict(log, prompts=log["prompts"] + [[T0 + 100, core.prompt_key("B")]]), None)):
+            st = {}
+            a = A.make(st, "s1", "claude", "codex", "A", now=T0)
+            A.advance(st, {"s1": {"status": "busy", "entry": {"prompts": log["prompts"]}}}, T0 + 70)
+            self.assertEqual(a["state"], A.WORKING)
+            A.advance(st, {}, T0 + 200, closed=closed)
+            self.assertEqual((a["state"], a.get("mark")), (A.DONE, want))
+
+
+class Page(unittest.TestCase):
+    def test_the_page_gets_no_bookkeeping(self):
+        """#818: what the page is sent of an assignment holds none of the board's bookkeeping: its text, the hash of
+        it, a move's claim (the task moved and its neighbours) or the prompt before it; also while it moves."""
+        st = {}
+        a = A.make(st, "s1", "claude", "tab", "Secret task text", now=T0)
+        a["claim"] = {"item": {"text": "Secret task text"}, "token": "t"}
+        a["prompt0"] = "the prompt before"
+        got = A.recent(st, T0 + 1)[0]
+        self.assertFalse(set(A.INTERNAL) & set(got), got)
+        self.assertNotIn("Secret task text", repr(got))
+        self.assertEqual((got["id"], got["sid"], got["state"]), (a["id"], "s1", a["state"]))
+
+
 class Turns(unittest.TestCase):
     def test_copying_after_a_long_stop(self):
         """ASG-23a (#791): a paste the page never answered about, with the board stopped for days, is unsure at the

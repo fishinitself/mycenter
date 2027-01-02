@@ -2667,6 +2667,9 @@ ASG-25. **A task's mark is its own turn's** (#792).
 
 - A task's turn ends at the session's next prompt: its mark (the session's mark of the turn, TURN-13) is one made after its prompt and before the next one.
 - A later prompt with no mark of the task's own known ends its turn with no mark: not known, never a later turn's.
+- A working task whose session closed takes its own turn's mark from the closed session's log; with no log, none (#818).
+- The page is never sent an assignment's bookkeeping: its text, the hash of it, a move's claim or the prompt before it (#818).
+- A session's `tell_session` that got no answer in time says it is not known whether the text arrived and not to send it again, never "not sent" (ASG-22, #818).
 
 ## Notifications
 
