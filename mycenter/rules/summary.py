@@ -102,7 +102,7 @@ def day(intervals, prompts, a, b, now=None):
     ps = sorted(p for p in prompts if a <= p < b)
     me = [(max(a, x), min(b, y)) for x, y in presence(prompts) if y > a and x < b]
     w0, w1 = (ps[0], ps[-1]) if ps else (None, None)
-    if ps and now is not None and a <= now < b and any(i.get("open") and i["kind"] == "human" for i in intervals):
+    if ps and now is not None and a <= now <= b and any(i.get("open") and i["kind"] == "human" for i in intervals):
         w1 = max(w1, now)
     n = DAY_SLOTS  # #834: the local clock's 24 hours, whatever the day's length
     buckets = [[0.0, 0.0, 0.0] for _ in range(n)]
@@ -191,10 +191,16 @@ def work_ends(intervals, key_of, a, b):
     return out
 
 
+def owned(ends, at):
+    """#834: what a session's recap at a time tells of (a recap is written once its turn ended): the work in that session
+    that stopped last before it (ends: {task: [end, ...]}), as (its end, its task); None when no work of it came before.
+    #861: the recap is of that work's day."""
+    return max(((e, k) for k, es in ends.items() for e in es if e <= at), default=None)
+
+
 def owner(ends, at):
-    """#834: the task a session's recap at a time tells of (a recap is written once its turn ended): the one whose work
-    in that session stopped last before it (ends: {task: [end, ...]}); none when no work of it came before."""
-    best = max(((e, k) for k, es in ends.items() for e in es if e <= at), default=None)
+    """#834: the task a session's recap at a time tells of (owned)."""
+    best = owned(ends, at)
     return best and best[1]
 
 
