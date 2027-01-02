@@ -22,6 +22,7 @@ class RealCodex(unittest.TestCase):
         self.home = tempfile.mkdtemp(dir=TMP)  # the Codex home of this test only
         env = {k: v for k, v in os.environ.items() if not k.startswith("CODEX_")}
         env["CODEX_HOME"] = self.home
+        env["MYCENTER_CODEX_CLI"] = EXE  # #838: this test alone runs the real codex (home.py keeps it from the others)
         self.env = mock.patch.dict(os.environ, env, clear=True)
         self.env.start()
         self.server = kcodex.CodexServer()

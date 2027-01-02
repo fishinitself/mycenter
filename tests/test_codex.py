@@ -46,6 +46,15 @@ def cfg(on=True, hours=8):
     return c
 
 
+class TheTestsOwnCodex(unittest.TestCase):
+    def test_no_test_reaches_the_real_codex(self):
+        """#838: the tests' Codex home and binary are the test home's: neither my daemon's socket (a CODEX_HOME set in my
+        shell included) nor the codex on my PATH."""
+        server = kcodex.CodexServer()
+        self.assertTrue(server.socket_path().startswith(TMP), server.socket_path())
+        self.assertTrue(server.exe().startswith(TMP), server.exe())
+
+
 class Base(unittest.TestCase):
     def setUp(self):
         self.d = tempfile.mkdtemp(dir=TMP)

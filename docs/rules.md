@@ -3037,6 +3037,7 @@ ARCH-21. **A test passes in any order** (#801).
 
 - A test that changes the board's shared state (the model's gates, caches) puts it back, and a test that reads it starts from a fresh board's state, whatever ran before.
 - A check runs the test that once leaked (a timed-out call closing the gate) before the tests it broke.
+- A test passes on any machine: no timing a busy runner can miss (a lease of 1.2 s, not 0.3); none reaches my own Codex (the tests' home sets `CODEX_HOME` and no binary); a browser step that hangs names where the page's script runs (#838).
 
 ARCH-22. **No confirmation is not a confirmation of absence** (#803).
 
