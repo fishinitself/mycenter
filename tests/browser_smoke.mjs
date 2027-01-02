@@ -2648,8 +2648,14 @@ try {
     const bk = () => Array.from({length: 144}, (_, j) => [j > 60 && j < 70 ? 1.5 : 0, j > 70 && j < 80 ? 1 : 0, j > 60 && j < 66 ? 1 : 0]);
     const day = i => i === 6 ? null : {start: i, agent: 3600 * (i + 1), you: 1800, wait: 600, resp: 90, parallel: 1.2, peak: 2, w0: 36000, w1: 50000, alone: 1800, in_day: 3000, waited: 300, busy: 3000, buckets: bk()};
     const row = (k, i) => ({key: k, agent: 7200 - i * 600, wait: 300, n: 1, live: i === 0, done: "Did " + k, task: null, ses: {id: "s" + i, title: (k || "Chat") + " work"}});
+    // SUM-2 (#863): the period's numbers are the server's: the answer carries them (here the fixture's own sums)
+    const tot = ds => { const s = k => ds.filter(Boolean).reduce((a, d) => a + (d[k] || 0), 0);
+      return {agent: s("agent"), you: s("you"), wait: s("wait"), alone: s("alone"), waited: s("waited"), process: 0, others: 0,
+        lever: s("you") ? s("agent") / s("you") : null, parallel: s("busy") ? s("agent") / s("busy") : 0, share: s("wait") / (s("in_day") + s("wait")),
+        peak: 2, going: 0, going_peak: 0, resp: 90, longest: {sec: 5400, key: "ABC-1"}, worst: {day: 0, from: 71, to: 80}}; };
+    const withTot = x => Object.assign(x, {total: tot(x.days)});
     // SUM-6 (#568): the week before asks for days only; its leverage was higher, so the lever's line is red
-    api = async p => p.includes("t=0") ? {days: [0, 1, 2, 3, 4, 5, 6].map(i => i === 6 ? null : Object.assign(day(i), {you: 600}))} : ({days: [0, 1, 2, 3, 4, 5, 6].map(day), tasks: ["ABC-1", "ABC-2", null, "ABC-4", "ABC-5", "ABC-6", "ABC-7", "ABC-8", "ABC-9"].map(row), worked: 8, prs: 3});  // SUM-7: the server counts the tasks worked on
+    api = async p => withTot(p.includes("t=0") ? {days: [0, 1, 2, 3, 4, 5, 6].map(i => i === 6 ? null : Object.assign(day(i), {you: 600}))} : ({days: [0, 1, 2, 3, 4, 5, 6].map(day), tasks: ["ABC-1", "ABC-2", null, "ABC-4", "ABC-5", "ABC-6", "ABC-7", "ABC-8", "ABC-9"].map(row), worked: 8, prs: 3}));  // SUM-7: the server counts the tasks worked on
     mapSetFocus = k => { focus = k; };
     await openSummary("week", new Date());
     const rows = document.querySelectorAll("#sumPage .sum-task");
@@ -2658,6 +2664,8 @@ try {
       document.querySelectorAll("#sumPage .sum-fig").length === 4 && document.querySelectorAll("#sumPage .sum-fig")[2].textContent.includes(t("sumAlone")),
       document.querySelectorAll("#sumPage .sum-cmp").length === 4 && document.querySelector("#sumPage .sum-cmp").classList.contains("down"),
       document.querySelector("#sumPage .sum-fig .sum-out").textContent === t("sumOut", 8, 3),
+      // SUM-8 (#863): the longest wait I ended, with its task, under the waits for me
+      [...document.querySelectorAll("#sumPage .sum-fig")][3].textContent.includes(t("sumLongest", "ABC-1", "1.5 h")),
       // #571: the Day/Week switch is one frame in every theme: its own border, none on the buttons inside
       (() => { const th0 = document.documentElement.dataset.theme, bad = [];
         for (const th of THEMES) { document.documentElement.dataset.theme = th;
@@ -2671,14 +2679,15 @@ try {
     $("dSummary").close(); api = a0; mapSetFocus = f0;
     return out.join();
   })()`, "the Summary");
-  if (summ !== Array(16).fill(true).join()) errors.push("the Summary (SUM-2, SUM-3, SUM-5, SUM-6, SUM-7): " + summ);
+  if (summ !== Array(17).fill(true).join()) errors.push("the Summary (SUM-2, SUM-3, SUM-5, SUM-6, SUM-7): " + summ);
   // SUM-5a (#762): while it loads, the page keeps its shape: the first time its outline (no word on an empty page);
   // a period switch keeps the earlier page, dimmed; an older answer that comes last never paints over the newer one
   const sumLoad = await ev(`(async () => {
     const out = [], a0 = api, later = [], wait = ms => new Promise(r => setTimeout(r, ms));
     const bk = () => Array.from({length: 144}, () => [0, 0, 0]);
     const day = n => ({start: 0, agent: n, you: 60, wait: 0, resp: null, peak: 1, alone: 0, in_day: 60, waited: 0, busy: n, buckets: bk()});
-    const answer = n => ({days: Array.from({length: n}, () => day(3600 * n)), tasks: []});
+    const answer = n => ({days: Array.from({length: n}, () => day(3600 * n)), tasks: [],
+      total: {agent: 3600 * n * n, you: 60 * n, wait: 0, alone: 0, waited: 0, process: 0, others: 0, lever: 60, parallel: 1, share: 0, peak: 1, going: 0, going_peak: 0, resp: null, longest: null, worst: null}});
     try {
       api = (p, ...x) => !String(p).startsWith("/api/summary") ? a0(p, ...x)
         : new Promise(r => later.push(() => r(p.includes("t=0") ? null : answer(p.split("b=")[1].split("&")[0].split(",").length - 1))));
@@ -2717,7 +2726,9 @@ try {
       const day = new Date(2026, 2, 29), start = day.getTime() / 1000;
       const buckets = Array.from({length: 144}, (_, j) => [j >= 30 && j < 60 ? 1 : 0, j >= 36 && j < 48 ? 1 : 0, j === 36 ? 1 : 0]);
       api = async () => ({days: [{start, end: start + 23 * 3600, agent: 18000, you: 600, wait: 7200, alone: 0, in_day: 3600, waited: 7200,
-                                   busy: 18000, resp: null, parallel: 1, peak: 1, w0: start + 6 * 3600, w1: start + 12 * 3600, buckets}], tasks: []});
+                                   busy: 18000, resp: null, parallel: 1, peak: 1, w0: start + 6 * 3600, w1: start + 12 * 3600, buckets}], tasks: [],
+                           total: {agent: 18000, you: 600, wait: 7200, alone: 0, waited: 7200, process: 0, others: 0, lever: 30, parallel: 1, share: 0.67,
+                                   peak: 1, going: 0, going_peak: 0, resp: null, longest: null, worst: {day: 0, from: 36, to: 48}}});
       await openSummary("day", day);
       return document.querySelector("#sumPage .sum-lede").textContent.includes("06:00–08:00");
     } catch (x) { return "ERR " + x.message; } finally { api = a0; $("dSummary").close(); }

@@ -63,26 +63,8 @@ async function openSummary(mode, at) {
   sumDraw(b, SUM.data);
 }
 
-// SUM-2: totals over the days I worked: the lever, the parallel agents, the waits for me; the usual response is the
-// server's, over the whole period (#794: never a median of the days' medians)
-function sumTotals(days, resp = null) {
-  const sum = k => days.reduce((s, d) => s + (d[k] || 0), 0);
-  // #567: parallel over the steps when an agent worked; the wait share inside my workdays, work and waits alike
-  return {agent: sum("agent"), you: sum("you"), wait: sum("wait"), alone: sum("alone"), waited: sum("waited"),
-    lever: sum("you") ? sum("agent") / sum("you") : 0, parallel: sum("busy") ? sum("agent") / sum("busy") : 0,
-    share: sum("wait") ? sum("wait") / (sum("in_day") + sum("wait")) : 0,
-    peak: Math.max(0, ...days.map(d => d.peak)), going: sum("going_any") ? sum("going_t") / sum("going_any") : 0,
-    goingPeak: Math.max(0, ...days.map(d => d.going_peak || 0)), resp};
-}
-// SUM-2: the two hours I was waited for most
-function sumWorst(days) {
-  let best = null;
-  for (const d of days) d.buckets.forEach((_, j) => {
-    let s = 0; for (let k = j; k < Math.min(d.buckets.length, j + 12); k++) s += d.buckets[k][1];
-    if (s > 0 && (!best || s > best.s)) best = {s, d, j};
-  });
-  return best;
-}
+// SUM-2 (#863): the lever as shown: "×3.0", or a dash with no prompt of mine (never "×0")
+function sumLever(x) { return x == null ? "—" : "×" + sumNum(x, 1, true); }
 // the hours the strip shows: 8..23, wider when work was earlier or later
 function sumHours(days) {
   let lo = 8, hi = 23;
@@ -126,7 +108,7 @@ function sumFig(value, unit, dot, label, sub, tip, cmp, out) {
 // SUM-6 (#568): a number against the period before: its value then, green when it went the good way, red when the bad
 // way (up is good for higher, down for lower); nothing when that period had no work
 function sumCmp(now, before, text, higher) {
-  if (before == null) return null;
+  if (before == null || now == null) return null;
   const d = now - before, way = Math.abs(d) < 1e-9 ? "same" : (d > 0) === higher ? "up" : "down";
   return el("div", {class: "sum-cmp " + way, text: t(SUM.mode === "day" ? (SUM.prev.part ? "sumPrevDayPart" : "sumPrevDay") : (SUM.prev.part ? "sumPrevWeekPart" : "sumPrevWeek"), String(text).replace(/ /g, "\u00a0"))});
 }
@@ -171,28 +153,33 @@ function sumDraw(b, d) {
   if (d.error || d.off) return state(d.off ? "off" : "error", el("div", {class: "sum-empty", text: d.off ? t("sumOff") : d.error}));
   const days = (d.days || []).map((x, i) => x && {...x, date: b[i]}).filter(Boolean);
   if (!days.length) return state("empty", el("div", {class: "sum-empty", text: t("sumEmpty")}));
-  const S = sumTotals(days, d.resp ?? null), worst = sumWorst(days), hours = sumHours(days), scale = sumScale(days, hours, SUM.mode === "day");
+  // SUM-2 (#863): the period's numbers are the server's, counted once; the page only words them
+  const S = d.total, worst = S.worst, hours = sumHours(days), scale = sumScale(days, hours, SUM.mode === "day");
   // #834: a slot is the local clock's (the server's strip is 24 hours of it, the day the clocks change too)
-  const at = worst && new Date(new Date(worst.d.start * 1000).setHours(0, worst.j * 10, 0, 0)), hh = x => String(x.getHours()).padStart(2, "0") + ":" + String(x.getMinutes()).padStart(2, "0");
-  const when = worst && (SUM.mode === "week" ? sumFmtDay(worst.d.date, {weekday: "long"}) + ", " : "") + hh(at) + "–" + hh(new Date(at.getTime() + 2 * 3600e3));
+  const slot = j => new Date(new Date(d.days[worst.day].start * 1000).setHours(0, j * 10, 0, 0)), hh = x => String(x.getHours()).padStart(2, "0") + ":" + String(x.getMinutes()).padStart(2, "0");
+  const when = worst && (SUM.mode === "week" ? sumFmtDay(b[worst.day], {weekday: "long"}) + ", " : "") + hh(slot(worst.from)) + "–" + hh(slot(worst.to));
   // SUM-2: one sentence, worded whole in each language (no pieces glued together); the time without me only when there is some
-  const lede = el("p", {class: "sum-lede"}, t(S.alone >= 60 ? "sumLede" : "sumLedeShort", sumDur(S.agent), sumNum(S.lever, 1, true),
+  const lede = el("p", {class: "sum-lede"}, t(S.alone >= 60 ? "sumLede" : "sumLedeShort", sumDur(S.agent), sumLever(S.lever),
     sumDur(S.you), sumDur(S.alone), t(...sumParWords(S.parallel))), when ? " " + t("sumLedeWait", when) : "");
-  const pd = SUM.prev && SUM.prev.days.filter(Boolean), P = pd && pd.length ? sumTotals(pd, SUM.prev.resp ?? null) : null, was = k => P ? P[k] : null;
+  const P = SUM.prev && SUM.prev.days.some(Boolean) ? SUM.prev.total : null, was = k => P ? P[k] : null;
   const figs = el("div", {class: "sum-figs"},
-    sumFig("×" + sumNum(S.lever, 1, true), "", "ag", t("sumLever"), t("sumLeverSub", sumDur(S.agent), sumDur(S.you)), null,
-      sumCmp(S.lever, was("lever"), P && "×" + sumNum(P.lever, 1, true), true),
+    sumFig(sumLever(S.lever), "", "ag", t("sumLever"), t("sumLeverSub", sumDur(S.agent), sumDur(S.you)), null,
+      sumCmp(S.lever, was("lever"), P && sumLever(P.lever), true),
       // SUM-7 (#569): what the agents' time gave, beside the lever: the tasks worked on and the pull requests opened
       el("div", {class: "sum-out", text: t("sumOut", d.worked || 0, d.prs || 0)})),
     sumFig(sumNum(S.parallel, 1, true), t("sumPeak", Math.round(S.peak)), "par", t("sumPar"), t("sumParSub"), null,
       sumCmp(S.parallel, was("parallel"), P && sumNum(P.parallel, 1, true), true),
       // SUM-1b (#667): the sessions whose work went on without me (working, or waiting on a tool, a subagent or a process)
-      S.goingPeak ? el("div", {class: "sum-out", title: t("sumGoingTip"), text: t("sumGoing", sumNum(S.going, 1, true), S.goingPeak)}) : null),
+      S.going_peak ? el("div", {class: "sum-out", title: t("sumGoingTip"), text: t("sumGoing", sumNum(S.going, 1, true), S.going_peak)}) : null),
     sumFig(...sumSplit(S.alone), "alone", t("sumAlone"), t("sumAloneSub", sumPct(S.agent ? S.alone / S.agent : 0)), null,
       sumCmp(S.alone, was("alone"), P && sumDur(P.alone), true)),
     sumFig(...sumSplit(S.wait), "wait", t("sumWait"),
       S.resp != null ? t("sumWaitSub", sumPct(S.share), sumDur(S.resp)) : t("sumWaitSub0", sumPct(S.share)), t("sumWaitedTip", sumDur(S.waited)),
-      sumCmp(S.share, was("share"), P && t("sumShare", sumPct(P.share)), false)));
+      sumCmp(S.share, was("share"), P && t("sumShare", sumPct(P.share)), false),
+      // SUM-8 (#863): the longest wait I ended, with its task; the waits on a process and on others inside my workday
+      el("div", {},
+        S.longest ? el("div", {class: "sum-out", title: t("sumLongestTip"), text: t("sumLongest", S.longest.key || t("sumNoTask"), sumDur(S.longest.sec))}) : null,
+        S.process + S.others >= 60 ? el("div", {class: "sum-out", title: t("sumOtherWaitsTip"), text: t("sumOtherWaits", sumDur(S.process), sumDur(S.others))}) : null)));
   const chart = el("div", {class: "sum-chart" + (SUM.mode === "day" ? " big" : "")});
   if (SUM.mode === "week") for (const x of days) chart.append(el("div", {class: "sum-row"},
     el("div", {class: "sum-d"}, el("b", {text: sumFmtDay(x.date, {weekday: "short"})}), " " + x.date.getDate()), sumStrip(x.buckets, hours, 54, false, scale), el("div", {class: "sum-h", text: sumDur(x.agent)})));

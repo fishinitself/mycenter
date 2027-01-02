@@ -56,7 +56,7 @@ class Activity(unittest.TestCase):
         logs that reach it: 90 days of 100 000 events, a week read holds a twelfth of them."""
         import random
         rnd, day, rows, logs = random.Random(7), 86400, [], []
-        kinds = ["started", "tool", "result", "completed", "started", "human", "started", "gap"]
+        kinds = ["started", "tool", "result", "completed", "started", "human", "started", "gap", "external", "started", "others"]
         for n in range(1000):  # a session a log, over 90 days; some logs last days (a wait for me over a weekend)
             path, t = f"/p/{n}.jsonl", rnd.uniform(0, 90 * day)
             logs.append((path, "claude" if n % 2 else "codex", f"s{n}", "", 0, 0, 0, b""))
@@ -74,7 +74,10 @@ class Activity(unittest.TestCase):
         # #832: also a wait for me still open from before it: a log that ended waiting for me (its last record mine)
         clip = lambda xs: [x for x in xs if x["start"] is not None and x["start"] < b and (x["end"] or x["start"]) > a
                            or x["kind"] == "gap" and x["start"] is not None and a <= x["start"] < b
-                           or x["kind"] == "gap" and x.get("open") == "human" and x["start"] < a and last[x["path"]][1] == "human"]
+                           or x["kind"] == "gap" and x.get("open") == "human" and x["start"] < a and last[x["path"]][1] == "human"
+                           # #863: a wait on a process or on others from the day before the range
+                           or x["kind"] == "gap" and x.get("open") in ("external", "others") and a - day <= x["start"] < a
+                           and last[x["path"]][1] == x["open"]]
         every = self.store.intervals()
         want = [dict(i, start=max(i["start"], a) if i["kind"] != "gap" else i["start"], end=min(i["end"], b) if i["end"] is not None else None)
                 for i in clip(every)]
@@ -85,6 +88,21 @@ class Activity(unittest.TestCase):
         self.assertEqual(self.store.events(start=a, end=b), [e for e in self.store.events() if e["at"] is not None and a <= e["at"] < b])
         _, read = self.store._read(None, a, b)
         self.assertLess(len(list(read)), len(rows) / 6)
+
+    def test_a_wait_still_open_from_before_a_range(self):
+        """#832, #863: a range also holds a wait still open from before it: one for me however old; one on a process or
+        on others only from the day before it."""
+        day = 86400
+        logs = [(f"/p/{k}.jsonl", "claude", k, "", 0, 0, 0, b"") for k in ("me", "proc", "ppl", "old")]
+        rows = [("/p/me.jsonl", 0, 0, 1.0, "started", None), ("/p/me.jsonl", 1, 0, 2.0, "human", None),
+                ("/p/proc.jsonl", 0, 0, 9 * day, "started", None), ("/p/proc.jsonl", 1, 0, 9.5 * day, "external", None),
+                ("/p/ppl.jsonl", 0, 0, 9 * day, "started", None), ("/p/ppl.jsonl", 1, 0, 9.6 * day, "others", None),
+                ("/p/old.jsonl", 0, 0, 5 * day, "started", None), ("/p/old.jsonl", 1, 0, 5.5 * day, "external", None)]
+        with self.store.db:
+            self.store.db.executemany("INSERT INTO logs VALUES(?,?,?,?,?,?,?,?)", logs)
+            self.store.db.executemany("INSERT INTO events VALUES(?,?,?,?,?,?)", rows)
+        got = {i["sid"]: i["open"] for i in self.store.intervals(start=10 * day, end=11 * day) if i["kind"] == "gap"}
+        self.assertEqual(got, {"me": "human", "proc": "external", "ppl": "others"})
 
     def test_both_agents(self):
         self.write(self.a, (1, user()), (2, assistant("Proceed?")), (4, user()),

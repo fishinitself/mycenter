@@ -2267,7 +2267,7 @@ SUM-1. **Numbers.**
 - *Waited for me*: the human waits (ACT-2) inside my workday, in agent-hours; a wait outside it is not mine to answer.
 - On today, a live session's wait for me still open counts up to now and stretches my workday to now: what waits for me right now is in it, not only what I have answered (the user's choice); it has no response time yet, and other days never count an open one.
 - The *wait share*: those waits over agent time plus waits, both inside my workdays, so days with more or fewer agents compare; the wall time when at least one agent waited is its tip.
-- *Response*: the median of the human waits that ended in my workday, under 4 hours; over a week, the median of all of them, never a median of the days' medians (#794).
+- *Response*: the median of the human waits that ended in my workday, however long (#863: a question of the evening answered in the morning is one); over a week, the median of all of them, never a median of the days' medians (#794).
 - A response is a wait I ended, once: by my prompt or my answer to its question; a wait the agent left by itself is none, and my answer counts as a prompt of mine (my time, my workday) (#859).
 - A day with agent work or a prompt of mine is shown, a day of agents alone too.
 - A live session's wait for the user open since before the period counts in it, in a day as in a week (#832).
@@ -2288,8 +2288,11 @@ SUM-2. **How I worked.**
 - One sentence says it: agent time, how many times my time it was, how much of it was without me, how many agents worked in parallel on average, and the two hours I was waited for most.
 - That sentence is worded whole in each language, one template with all its parts (another without the time without me when there is none), never pieces glued together (#785).
 - How many agents worked at once is said as one would say it (#787): mostly one at a time under 1.2, about n near a whole n of two or more (within 0.2), else the average with its tenth; the exact number is the card's.
-- Then four numbers: *leverage* (agent time over my time), *agents in parallel* (agent time over the time when at least one agent worked, #567, with the peak of a 10-minute step), *on their own* (with its share of agent time) and *waited for me* (with the wait share and the usual response).
+- Then four numbers: *leverage* (agent time over my time), *agents in parallel* (agent time over the time when at least one agent worked, #567, with the peak: the most at one moment, SUM-1a), *on their own* (with its share of agent time) and *waited for me* (with the wait share and the usual response).
 - Then the day as a strip in 10-minute steps: agents working, agents waiting for me and my time; a week is one strip per day.
+- *Leverage* with no prompt of mine in the period is a dash, never ×0 (#863).
+- The two hours I was waited for most are said from the first to the last slot of them that held a wait: a single wait 12:00–12:10 is 12:00–12:10 (#863).
+- The period's numbers are counted by the server, once; the page only words them (#863).
 - The strip shows 8:00–23:00, wider when there was work earlier or later.
 - Its height is a number of agents, on one scale for the whole page (whole agents, at least 2), labelled on the left: each agent up to 4 on a day, two marks on a week's strips; the legend says what the height is.
 - A strip's slot is the local clock's: every day is 24 hours of it, the day the clocks change too; the page says the clock's time (#834).
@@ -2339,6 +2342,12 @@ SUM-7. **What it gave** (#569).
 - A journal made before this reads its logs once more.
 - Not yet, for want of a dated local source: PRs merged, tasks closed, tasks that needed me again; the line is not compared with the period before.
 - A `gh pr create` that failed, or said the branch's PR already exists, made no PR (#832).
+
+SUM-8. **The other side of waiting** (#863).
+
+- Beside the usual response, the *longest wait I ended* in the period, from its question to my reply, with its task (or "a session with no task").
+- *Other waits*: on a process (⏳) and on other people (👥), in agent-hours inside my workday, as waits for me are; a live session's one still open counts up to now in the day that holds now; one open from more than a day before the period is not read (the process is long over).
+- Not yet: how many sessions wait for me now and the oldest one's age: it needs Your turn's raise of a session for its objects on the server (TURN-1), so that the Summary and Your turn say the same.
 
 ## Panes
 
