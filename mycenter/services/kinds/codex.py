@@ -202,10 +202,16 @@ class CodexServer:
                         raise CodexError(str(x)) from x
             return {}
 
+    complete = True  # #851: the last threads() read every thread updated since its time (not cut at `most`)
+
     def threads(self, since, page=50, most=200):
-        """Threads updated since `since` (epoch seconds), the newest first; with live statuses when from the daemon."""
-        out, cursor = [], None
-        while len(out) < most:
+        """Threads updated since `since` (epoch seconds), the newest first; with live statuses when from the daemon.
+        #851: at most `most` (a poll's budget); `complete` says whether more were left unread."""
+        out, cursor, self.complete = [], None, True
+        while True:
+            if len(out) >= most:
+                self.complete = False  # more may follow: who is missing is not known to be gone
+                break
             r = self.call("thread/list", {"limit": page, "sortKey": "updated_at", **({"cursor": cursor} if cursor else {})})
             data = r.get("data") or []
             out += [t for t in data if (t.get("updatedAt") or 0) >= since]

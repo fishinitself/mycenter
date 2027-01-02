@@ -5,6 +5,7 @@ file (sessions.codexlog)."""
 import json
 import os, pathlib, re, shlex, subprocess, threading, time, uuid
 import urllib.parse
+from glob import escape as glob_escape
 
 from ..services import connections
 from ..services.kinds.codex import CodexError
@@ -87,6 +88,8 @@ class Codex(Agent):
         self._cache: tuple = (0.0, [], [], False)  # (when, threads, terminals, live statuses)
         self._good: tuple = (0.0, [])  # AG-10 (#766): the last list Codex gave: (when, threads)
         self._blind = False  # AG-10: the last ask failed: who is missing from the list is not known to be gone
+        self._files: dict = {}  # #851: a thread's id -> (when looked for, its rollout file or None)
+        self._partial = False  # #851: the last list was cut at its budget: who is missing is not known to be gone either
         self._lock = threading.Lock()
         self._ready: tuple = (0.0, False)  # (when asked, setup_ready)
         self._ids: dict = {}  # a rollout file -> (its mtime, its thread's id or None): its first line read once
@@ -142,7 +145,7 @@ class Codex(Agent):
             try:
                 threads = connections.codex.threads(since)
                 live = connections.codex.live
-                self._good, self._blind = (now, threads), False
+                self._good, self._blind, self._partial = (now, threads), False, not connections.codex.complete
             except CodexError:
                 # AG-10 (#766): no answer is no news: the last list stands in (marked stale), never an empty one that
                 # would end every session's work; after KEEP with no answer the list is empty, but still not known
@@ -156,7 +159,7 @@ class Codex(Agent):
             return []
         now = time.time()
         threads, ttys, _live = self._look(now)
-        blind = self.blind()
+        blind = self.on() and self._blind  # AG-10: an old list stands in: its statuses are stale (a cut one's are not)
         recent = now - float(self.settings().get("live_hours") or 8) * 3600
         free = sorted(ttys, key=lambda t: -(t[3] or 0))  # the newest process first
         # CX-6a (#789): a terminal that names its thread (codex resume <id>) is that thread's, before any thread looks for
@@ -174,6 +177,8 @@ class Codex(Agent):
                 parent_of[x] = tid
         desktop_ids = {t.get("id") for t in threads if t.get("originator") == DESKTOP}
         named = {k: v for k, v in named.items() if k not in desktop_ids}
+        listed = {t.get("id") for t in threads}
+        threads = list(threads) + [t for t in (self._thread_file(k) for k in named if k not in listed) if t]  # #851
         out = []
         st = actions.load_state()
         left, colors = st.get("codex_left") or {}, st.get("codex_colors") or {}
@@ -310,8 +315,21 @@ class Codex(Agent):
         self._stale()
 
     def blind(self):
-        """AG-10 (#766): Codex did not answer the last ask for its threads."""
-        return self.on() and self._blind
+        """AG-10 (#766): Codex did not answer the last ask for its threads; #851: or its answer was cut at the poll's
+        budget. Either way a session missing from the list is not known to be gone (Close all, housekeeping wait)."""
+        return self.on() and (self._blind or self._partial)
+
+    def _thread_file(self, tid):
+        """#851: a thread that is not in the list, as its own rollout file tells it: (a thread for live_sessions, or
+        None). A terminal that runs `codex resume <id>` keeps its row however long the list is (CX-6)."""
+        when, path = self._files.get(tid, (0.0, None))
+        if not (path and os.path.exists(path)) and time.time() - when > 60:  # a file not found is looked for once a minute
+            home = connections.codex.home()
+            path = next((str(p) for sub in ("sessions", "archived_sessions")
+                         for p in pathlib.Path(home, sub).glob("**/rollout-*-%s.jsonl" % glob_escape(tid))), None)
+            self._files[tid] = (time.time(), path)
+        e = path and codexlog.LOG.update(tid, path)
+        return {"id": tid, "path": path, "cwd": e.cwd, "updatedAt": os.path.getmtime(path), "status": {}} if e else None
 
     def _stale(self):
         with self._lock:
