@@ -2808,6 +2808,7 @@ SPD-1. The board does not ask the system about the live sessions' processes once
 SPD-2. Where a local repository's `origin` points is asked of git once and kept on disk by the mtime of the repository's git config (a changed remote asks again).
 
 - After the start the board finds them for the session folders, the projects and the roots' clones in the background, so a click that looks for a clone or where to clone one does not wait for git (#242).
+- A folder inside a repository is kept by its root's config; what repository a folder is follows its origin and the connections set up, never a first answer kept for good (#824).
 
 SPD-3. A click answers at once: the new-session dialog of an issue opens before the server answers, with what the list already knows (the key, the summary) and "Finding where to work on it…" in place of the folders; the rest fills in when it comes, and what the user typed meanwhile stays.
 
@@ -2820,6 +2821,8 @@ SPD-5. A long operation does not hold its dialog (#243): Create (an issue's sess
 
 - One that fails says why on its card, with Retry: it does the same again (a clone: its dialog comes back with the folder given).
 - Git: no fetch right after a fresh clone, none when the branch already has a worktree, one fetch at a time per repository, and one done in the last minute serves.
+- Only a fetch that succeeded serves the next minute; a failed one is tried again by the next asker, and the work goes on with what the clone had (#824).
+- A folder at a task's path is used only if it is a worktree of the task's clone, on the task's branch; else the user is told to pick another place, and nothing of it is touched or switched. A vanished worktree's record is let go and the worktree made (#824).
 
 SPD-6. The page asks the server for the board's state one request at a time: a refresh asked while one runs is folded into one more after it, never a pile of them, and an older answer never lands after a newer one.
 

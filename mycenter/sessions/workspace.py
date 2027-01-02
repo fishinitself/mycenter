@@ -239,16 +239,20 @@ def fetched(clone):
 
 def fetch_origin(clone):
     """SPD-5 (#243): git fetch origin, one at a time per repository; one done in the last FETCH_FRESH seconds (or a
-    clone made then) serves, and a second asker waits for the running one instead of starting its own."""
+    clone made then) serves, and a second asker waits for the running one instead of starting its own. Only one that
+    succeeded is kept (#824): a failed one is tried again by the next asker. True when origin's state is fresh; False:
+    the work goes on with what the clone had."""
     key = os.path.realpath(clone)
     with _fetch_guard:
         lock = _fetch_locks.setdefault(key, threading.Lock())
     with lock:
         if time.time() - _fetched.get(key, 0) < FETCH_FRESH:
-            return
+            return True
         ops.step("fetch")
-        _git(clone, "fetch", "--quiet", "origin", timeout=120)
+        if _git(clone, "fetch", "--quiet", "origin", timeout=120)[0]:
+            return False
         _fetched[key] = time.time()
+        return True
 
 
 def restore_worktree(clone, path, branch=None):
@@ -279,12 +283,14 @@ def ensure_worktree(clone, path, key, branch=None, host=None):
     """Create (or reuse) the task's worktree. Returns the directory to run the session in."""
     ws = settings()
     path = os.path.expanduser(path)
-    if os.path.isdir(path):
-        return path  # already there: reuse
+    if os.path.isdir(path):  # already there: reused only if it is this clone's, on this branch (#824)
+        return _own(clone, path, branch)
     if branch:
         taken = _worktrees(clone).get(branch)
-        if taken:
-            return taken  # the branch is already checked out somewhere: work there (SPD-5: no fetch for it)
+        if taken and os.path.isdir(taken):
+            return _own(clone, taken, branch)  # the branch is checked out somewhere: work there (SPD-5: no fetch for it)
+        if taken:  # #824: a vanished worktree's record holds the branch: let it go, then make it here
+            _git(clone, "worktree", "prune")
     if ws.get("fetch", True):
         fetch_origin(clone)
     if branch:
@@ -298,6 +304,21 @@ def ensure_worktree(clone, path, key, branch=None, host=None):
     rc, out, err = _git(clone, *args, timeout=120)
     if rc:
         raise UserError("worktree_failed", error=(err or out)[:300])
+    return path
+
+
+def _own(clone, path, branch):
+    """#824: a folder a task would run in, if it is a worktree of this clone (git's common dir is the clone's) and on the
+    task's branch when it has one; else the user is told, and nothing of it is touched or switched."""
+    common = lambda d: _git(d, "rev-parse", "--path-format=absolute", "--git-common-dir")
+    rc, got, _ = common(path)
+    rc2, want, _ = common(clone)
+    if rc or rc2 or os.path.realpath(got) != os.path.realpath(want):
+        raise UserError("worktree_not_repo", path=path)
+    if branch:
+        rc, on, _ = _git(path, "symbolic-ref", "--short", "HEAD")
+        if rc or on != branch:
+            raise UserError("worktree_other_branch", path=path, branch=branch)
     return path
 
 

@@ -22,13 +22,17 @@ _urls: dict = {"loaded": False, "map": {}, "dirty": False}  # SPD-2: dir -> [its
 
 
 def _stamp(cwd):
-    """The mtime of a repository root's git config (a worktree: its .git file): a remote that changes changes it.
-    None for a folder that is not a repository's root."""
-    g = os.path.join(cwd, ".git")
-    try:
-        return os.stat(os.path.join(g, "config") if os.path.isdir(g) else g).st_mtime
-    except OSError:
-        return None
+    """The mtime of the git config of the repository a folder is in (a worktree: its .git file): a remote that changes
+    changes it. None for a folder in no repository."""
+    d = os.path.abspath(cwd)
+    while True:  # #824: a folder inside a repository is its root's: kept by the same stamp, never cached for good
+        g = os.path.join(d, ".git")
+        try:
+            return os.stat(os.path.join(g, "config") if os.path.isdir(g) else g).st_mtime
+        except OSError:
+            if d == os.path.dirname(d):
+                return None
+            d = os.path.dirname(d)
 
 
 def remote_url(cwd):
@@ -76,9 +80,11 @@ def save_remotes():
 def repo_of(cwd):
     """{'host': 'bb'|'gh'|'gl', 'project'/'owner', 'repo'} from `git remote get-url origin`, cached per cwd. A GitLab
     project ('gl') also has its full 'path' (nested groups: its owner is the group path) and its server's 'base'."""
-    if cwd in _remote:
-        return _remote[cwd]
-    url = remote_url(cwd)
+    url = remote_url(cwd)  # #824: kept by the git config's stamp: a changed origin is read again
+    conns = (connections.bitbucket.conf() or {}).get("url"), repr(cfgmod.sources("gitlab")), repr(cfgmod.sources("gitea"))
+    kept = _remote.get(cwd)
+    if kept and kept[:2] == (url, conns):  # the same origin on the same connections: the same repository
+        return kept[2]
     info = None
     bb = connections.bitbucket.conf()
     if bb:
@@ -90,7 +96,7 @@ def repo_of(cwd):
     if m:
         info = {"host": "gh", "owner": m[1], "repo": m[2]}
     info = gitea_of(url) or gitlab_of(url) or info
-    _remote[cwd] = info
+    _remote[cwd] = (url, conns, info)
     return info
 
 

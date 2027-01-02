@@ -990,8 +990,10 @@ class Fetches(unittest.TestCase):
             if args[0] == "fetch":
                 time.sleep(0.2)
             return 0, "", ""
+        self.elsewhere = tempfile.mkdtemp(dir=TMP)
         self.p = [mock.patch.object(workspace, "_git", git), mock.patch.object(workspace, "settings", lambda: {"fetch": True}),
-                  mock.patch.object(workspace, "_worktrees", lambda c: {"feature/x": "/w/elsewhere"}),
+                  mock.patch.object(workspace, "_worktrees", lambda c: {"feature/x": self.elsewhere}),
+                  mock.patch.object(workspace, "_own", lambda c, p, b: p),
                   mock.patch.object(workspace, "_default_ref", lambda c: "origin/main")]
         for x in self.p:
             x.start()
@@ -1005,7 +1007,7 @@ class Fetches(unittest.TestCase):
         import threading
         root = tempfile.mkdtemp()
         try:
-            self.assertEqual(self.ws.ensure_worktree(root, os.path.join(root, "a"), "PAY-1", branch="feature/x"), "/w/elsewhere")
+            self.assertEqual(self.ws.ensure_worktree(root, os.path.join(root, "a"), "PAY-1", branch="feature/x"), self.elsewhere)
             self.assertEqual(self.calls.count("fetch"), 0)  # the branch has a worktree: no fetch (main: one)
             ts = [threading.Thread(target=self.ws.fetch_origin, args=(root,)) for _ in range(3)]
             for t in ts:
@@ -1024,6 +1026,79 @@ class Fetches(unittest.TestCase):
             self.assertEqual(self.calls.count("fetch"), 2)
         finally:
             shutil.rmtree(root)
+
+
+class Worktrees(unittest.TestCase):
+    """#824: a task runs only in a worktree of its own repository, on its branch; a failed fetch is not kept as fresh;
+    a changed origin is read again."""
+
+    def git(self, d, *args):
+        subprocess.run(["git", "-C", d, *args], check=True, capture_output=True)
+
+    def setUp(self):
+        from mycenter.sessions import workspace
+        self.ws = workspace
+        self.clone = tempfile.mkdtemp(dir=TMP)
+        self.git(self.clone, "init", "-q", "-b", "main")
+        self.git(self.clone, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "c")
+        self.git(self.clone, "branch", "feature/x")
+        self.p = mock.patch.object(workspace, "settings", lambda: {"fetch": False})
+        self.p.start()
+        self.addCleanup(self.p.stop)
+
+    def test_only_its_own_worktree(self):
+        ws, root = self.ws, tempfile.mkdtemp(dir=TMP)
+        plain = os.path.join(root, "plain")
+        os.makedirs(plain)
+        with self.assertRaises(i18n.UserError) as x:
+            ws.ensure_worktree(self.clone, plain, "PAY-1")
+        self.assertEqual(x.exception.code, "worktree_not_repo")
+        other = tempfile.mkdtemp(dir=TMP)
+        self.git(other, "init", "-q")
+        with self.assertRaises(i18n.UserError) as x:
+            ws.ensure_worktree(self.clone, other, "PAY-1")
+        self.assertEqual(x.exception.code, "worktree_not_repo")
+        wt = os.path.join(root, "wt")
+        self.assertEqual(ws.ensure_worktree(self.clone, wt, "PAY-1", branch="feature/x"), wt)
+        self.assertEqual(ws.ensure_worktree(self.clone, wt, "PAY-1", branch="feature/x"), wt, "its own: reused")
+        self.assertEqual(ws.ensure_worktree(self.clone, wt, "PAY-1"), wt, "no branch asked: reused")
+        with self.assertRaises(i18n.UserError) as x:
+            ws.ensure_worktree(self.clone, wt, "PAY-1", branch="main")
+        self.assertEqual(x.exception.code, "worktree_other_branch")
+        self.assertEqual(os.path.realpath(ws.ensure_worktree(self.clone, os.path.join(root, "again"), "PAY-1", branch="feature/x")), os.path.realpath(wt),
+                         "the branch's worktree elsewhere: there")
+        shutil.rmtree(wt)  # vanished: git keeps its record (prunable), which holds the branch
+        new = os.path.join(root, "new")
+        self.assertEqual(ws.ensure_worktree(self.clone, new, "PAY-1", branch="feature/x"), new)
+        self.assertTrue(os.path.isdir(new))
+
+    def test_a_failed_fetch_is_not_fresh(self):
+        ws = self.ws
+        ws._fetched.clear()
+        self.addCleanup(ws._fetched.clear)
+        self.assertFalse(ws.fetch_origin(self.clone), "no origin: failed")
+        self.assertNotIn(os.path.realpath(self.clone), ws._fetched)
+        up = tempfile.mkdtemp(dir=TMP)
+        self.git(up, "init", "-q", "--bare")
+        self.git(self.clone, "remote", "add", "origin", up)
+        self.assertTrue(ws.fetch_origin(self.clone), "tried again at once, and it works")
+        self.assertIn(os.path.realpath(self.clone), ws._fetched)
+
+    def test_a_changed_origin_is_read_again(self):
+        from mycenter.sessions import links
+        sub = os.path.join(self.clone, "src")
+        os.makedirs(sub)
+        with mock.patch.dict(links._remote, {}, clear=True), mock.patch.dict(links._urls, {"loaded": True, "map": {}, "dirty": False}):
+            self.git(self.clone, "remote", "add", "origin", "https://github.com/acme/old.git")
+            self.assertEqual(links.repo_of(self.clone)["repo"], "old")
+            self.assertEqual(links.repo_of(sub)["repo"], "old")
+            st = os.stat(os.path.join(self.clone, ".git", "config"))
+            self.git(self.clone, "remote", "set-url", "origin", "https://github.com/acme/new.git")
+            os.utime(os.path.join(self.clone, ".git", "config"), (st.st_atime, st.st_mtime + 5))
+            self.assertEqual(links.repo_of(self.clone)["repo"], "new")
+            self.assertEqual(links.repo_of(sub)["repo"], "new", "a folder inside: by its root's stamp")
+            with mock.patch.object(links, "_run", side_effect=AssertionError("git asked again")):
+                self.assertEqual(links.repo_of(sub)["repo"], "new", "unchanged: no git asked (SPD-2), inside a repository too")
 
 
 class BoardActivity(unittest.TestCase):
