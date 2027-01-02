@@ -841,7 +841,7 @@ def calendar_read(a):
                      "email": x.get("email"), "meetings": got.get(ical.source_key(x))})
     st = feed.status(a.get("since")).get("calendar") or {}
     return {"version": confgate.version(cfg), "on": meetings.enabled(), "calendars": cals,
-            "workday": c.get("workday") or ["09:00", "18:00"], "remind_minutes": c.get("remind_minutes", 10), "interval": c.get("interval"),
+            "workday": c.get("workday") or ["09:00", "18:00"], "remind_minutes": 10 if c.get("remind_minutes") is None else c["remind_minutes"], "interval": c.get("interval"),
             "join_patterns": {"in_use": c.get("join_patterns") or meetings.DEFAULT_JOIN, "own": bool(c.get("join_patterns"))},
             "status": {k: st.get(k) for k in ("enabled", "errors", "polled", "fresh") if k in st}}
 

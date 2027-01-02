@@ -275,16 +275,29 @@ def pending_clear(b):
     return {"ok": True}
 
 
+MARK_MAX = 4000  # #828: an item's id and signature are kept whole, as the page and the server compare them; past this: refused
+
+
+def _mark(b):
+    """#828: an item's id and signature as given, whole (a cut one would never equal the full one it is compared with)."""
+    ref, sig = str(b.get("id") or ""), str(b.get("sig") or "")
+    if not ref or len(ref) > MARK_MAX or len(sig) > MARK_MAX:
+        raise i18n.UserError("bad_value", field="id", value=ref[:80])
+    return ref, sig
+
+
 def dismiss(b):
     """Hide an item from the radar until it changes (sig); entries older than 30 days are dropped."""
+    ref, sig = _mark(b)
+
     def f(st):
         d = st.setdefault("dismissed", {})
         for k in [k for k, v in d.items() if time.time() - v.get("ts", 0) > 30 * 86400]:
             d.pop(k)
         if b.get("off"):
-            d.pop(b["id"], None)
+            d.pop(ref, None)
         else:
-            d[str(b["id"])[:300]] = {"sig": str(b.get("sig") or "")[:200], "ts": time.time()}
+            d[ref] = {"sig": sig, "ts": time.time()}
     actions.update_state(f)
     return {"ok": True}
 
@@ -292,14 +305,16 @@ def dismiss(b):
 def later(b):
     """RAD-7 "Later": a row of the Radar put off until a time (until, epoch seconds), or brought back (off). It comes back
     at that time, or earlier when the object changes (sig); a mark whose time passed a day ago is dropped."""
+    ref, sig = _mark(b)
+
     def f(st):
         d = st.setdefault("later", {})
         for k in [k for k, v in d.items() if time.time() - (v.get("until") or 0) > 86400]:
             d.pop(k)
         if b.get("off"):
-            d.pop(b["id"], None)
+            d.pop(ref, None)
         else:
-            d[str(b["id"])[:300]] = {"sig": str(b.get("sig") or "")[:200], "until": float(b.get("until") or 0)}
+            d[ref] = {"sig": sig, "until": float(b.get("until") or 0)}
     actions.update_state(f)
     return {"ok": True}
 
@@ -327,9 +342,9 @@ def snooze(b):
     """Snooze a session until a time, or wake it."""
     def f(st):
         sz = st.setdefault("snooze", {})
-        if b.get("until"):
-            sz[b["sid"]] = {"until": float(b["until"]),
-                            "set_iso": time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime())}
+        if b.get("until"):  # #828: when it was set to the millisecond, as the words it is compared with are
+            sec, ms = divmod(round(time.time() * 1000), 1000)
+            sz[b["sid"]] = {"until": float(b["until"]), "set_iso": time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(sec)) + ".%03dZ" % ms}
         else:
             sz.pop(b["sid"], None)
     actions.update_state(f)

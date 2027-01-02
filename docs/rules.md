@@ -158,6 +158,9 @@ M-4. The turn is computed, not kept: from the source's facts, the time, the boar
 
 M-5. Time alone can change the turn: a meeting becomes mine minutes before it starts, with no news from the source.
 
+- `calendar.remind_minutes` 0 is at its start; only a missing value is 10 (#828).
+- One calendar's meetings are never merged; another calendar's copy of one is dropped only when no organizer or join link tells them apart (#828).
+
 M-6. The order of the decision is the same everywhere: the platform's facts first (checks, reviews, merge state), then the board's rules in this file, then the user's rules (`attention`, a list's rules).
 
 - The user's rules have the last word on where an object goes, but they do not change its facts or reasons.
@@ -189,6 +192,7 @@ The user's own actions are inputs of the turn (M-4) and of the links:
 M-9. **Seen** hides an item from the Radar and the session cards until it changes (its signature: new news, a new state); a "seen" older than 30 days is forgotten.
 
 - **Later** takes a session's turn off (it shows as done, marked snoozed) until the time chosen, or until Claude says something new after it was set, whichever is first.
+- What the user marks is kept as exactly as it is compared: an item's id and signature whole (Seen, Later; past a size refused, never cut), a snooze's time to the millisecond (#828).
 
 M-10. The user links a session to an issue key by hand (works on, M-1) and unlinks it; a key the session only mentions is hidden from its card instead, until the user shows all of them again.
 

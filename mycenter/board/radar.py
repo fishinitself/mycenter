@@ -4,7 +4,7 @@ the tool "what waits for me" (MCP-7) tells it; neither decides it again.
 An entry is {"ref", "kind", "obj"}: ref is the id a "seen" mark is kept under (M-9: "pr:<key>", "m:<id>",
 "f:<feed>:<id>", "c:<id>|<start>"), kind is how the page groups it, obj the object as its source's view gives it."""
 import datetime as dt
-import calendar, json, os, threading, time
+import calendar, json, os, re, threading, time
 
 from mycenter.settings import config
 
@@ -48,7 +48,7 @@ def meetings(cal, now):
     and that have not ended; not a free or all-day one, not one a rule hides."""
     if not cal.get("enabled"):
         return []
-    remind, out = float(cal.get("remind") or 10) * 60, []
+    remind, out = float(10 if cal.get("remind") is None else cal["remind"]) * 60, []  # #828: 0 is at its start
     for e in cal.get("events") or []:
         if e.get("all_day") or e.get("busy") == "Free" or (e.get("attn") or {}).get("action") == "hide":
             continue
@@ -280,6 +280,14 @@ def actions_snooze():
     return actions.load_state().get("snooze", {})
 
 
+def _epoch(iso):
+    """#828: an ISO time of the board's (UTC, with milliseconds) in epoch seconds, its fraction kept; none: 0."""
+    if not iso:
+        return 0
+    frac = re.search(r"\.(\d+)", iso)
+    return calendar.timegm(time.strptime(iso[:19], "%Y-%m-%dT%H:%M:%S")) + (float("0." + frac[1]) if frac else 0)
+
+
 def work_of(recaps, snooze, now):
     """REC-7 with M-9 (#87): a session that waits for me hands its pull request to "Your turn"; snoozed (till its time, or
     till a recap after the snooze), it is out of Your turn, so the pull request stays on the top: the two are apart."""
@@ -287,8 +295,7 @@ def work_of(recaps, snooze, now):
         sz, asks = snooze.get(sid), recaps.asks_me_since(sid)
         if not sz or asks is None or now >= sz.get("until", 0):
             return False
-        set_at = calendar.timegm(time.strptime(sz["set_iso"][:19], "%Y-%m-%dT%H:%M:%S")) if sz.get("set_iso") else 0
-        return asks <= set_at
+        return asks <= _epoch(sz.get("set_iso"))
     def work(sid, since=None):
         return recaps.in_work(sid, since) and not snoozed(sid)
 
