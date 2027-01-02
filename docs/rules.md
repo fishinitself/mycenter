@@ -431,6 +431,7 @@ S-6. Everything new is made only in a place: worktrees of the user's repositorie
 
 - A place may hold several repositories, so a piece of work over several repositories has one place.
 - A folder already there is reused only when it is this clone's and on the task's branch (the one asked for, else the template's), a folder that is itself a repository too; else the user is told and nothing is switched (#849).
+- Every way a session starts goes through that check: a new session for an issue takes the clone its facts point to also when the task's folder is itself a repository; the template is the one of the host the caller knows, else of the clone's remote (a Linear task's GitHub clone follows branch.github), for the folder there and a new one alike (#855).
 
 S-7. The model and the effort come from the settings (`new_session`), unless the group of the task sets its own; the user can change them before the session starts.
 
