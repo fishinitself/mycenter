@@ -2681,6 +2681,22 @@ try {
     return out.join();
   })()`, "the Summary loading");
   if (sumLoad !== Array(18).fill(true).join()) errors.push("the Summary loading (SUM-5a, #762, SUM-2 #785): " + sumLoad);
+  // #834: on the day the clocks change (Berlin, 29 March 2026: 23 hours) a slot is the local clock's: the server's 06:00
+  // slot is said as 06:00, not as the time that many seconds after midnight (07:00)
+  await cmd("Emulation.setTimezoneOverride", {timezoneId: "Europe/Berlin"});
+  const dst = await ev(`(async () => {
+    const a0 = api;
+    try {
+      const day = new Date(2026, 2, 29), start = day.getTime() / 1000;
+      const buckets = Array.from({length: 144}, (_, j) => [j >= 30 && j < 60 ? 1 : 0, j >= 36 && j < 48 ? 1 : 0, j === 36 ? 1 : 0]);
+      api = async () => ({days: [{start, end: start + 23 * 3600, agent: 18000, you: 600, wait: 7200, alone: 0, in_day: 3600, waited: 7200,
+                                   busy: 18000, resp: null, parallel: 1, peak: 1, w0: start + 6 * 3600, w1: start + 12 * 3600, buckets}], tasks: []});
+      await openSummary("day", day);
+      return document.querySelector("#sumPage .sum-lede").textContent.includes("06:00–08:00");
+    } catch (x) { return "ERR " + x.message; } finally { api = a0; $("dSummary").close(); }
+  })()`, "the Summary on a day the clocks change");
+  await cmd("Emulation.setTimezoneOverride", {timezoneId: ""});
+  if (dst !== true) errors.push("the Summary on a day the clocks change (#834): " + dst);
   // AG-10 (#766): a session its agent did not answer about is the last known state: dimmed, and its card says so,
   // folded (a Board row) and open alike
   const staleCard = await ev(`(() => {

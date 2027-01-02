@@ -2,9 +2,10 @@
 Pure: intervals and prompt times in, numbers out."""
 import statistics
 
-import math
+import math, time
 
 BUCKET = 600          # SUM-2: the strip's step, 10 minutes
+DAY_SLOTS = 86400 // BUCKET  # #834: a day's strip: the local clock's 24 hours
 LEAD = 120            # SUM-1 (#567): writing a prompt: 2 minutes before it
 CREDIT = 600          # SUM-1 (#567): the most a gap after a prompt adds to my time (reading, thinking): 10 minutes
 TAU = 480             # SUM-1 (#567): how fast that credit saturates: 8 minutes
@@ -72,15 +73,25 @@ def _union(spans):
     return sum(y - x for x, y in out)
 
 
+def _offset(t):
+    """The local clock's offset from UTC at a time, in seconds (it moves when the clocks change)."""
+    return time.localtime(t).tm_gmtoff
+
+
 def _spread(buckets, a, start, end, col, weight=1.0):
-    """Add the interval's overlap with each bucket, as a share of the bucket, to column col."""
-    n = len(buckets)
+    """Add the interval's overlap with each bucket, as a share of the bucket, to column col. #834: a bucket is a slot of
+    the local clock (the day's strip is 24 hours of it): on the day the clocks go forward its skipped hour stays empty,
+    on the day they go back its repeated hour adds to the same slots."""
+    n, base = len(buckets), _offset(a)
     i = max(0, int((start - a) // BUCKET))
-    while i < n:
+    while True:
         x = a + i * BUCKET
         if x >= end:
             break
-        buckets[i][col] += weight * _clip(x, x + BUCKET, start, end) / BUCKET
+        slot = int((x - a + _offset(x) - base) // BUCKET)
+        if slot >= n:
+            break
+        buckets[slot][col] += weight * _clip(x, x + BUCKET, start, end) / BUCKET
         i += 1
 
 
@@ -93,7 +104,7 @@ def day(intervals, prompts, a, b, now=None):
     w0, w1 = (ps[0], ps[-1]) if ps else (None, None)
     if ps and now is not None and a <= now < b and any(i.get("open") and i["kind"] == "human" for i in intervals):
         w1 = max(w1, now)
-    n = int(round((b - a) / BUCKET))
+    n = DAY_SLOTS  # #834: the local clock's 24 hours, whatever the day's length
     buckets = [[0.0, 0.0, 0.0] for _ in range(n)]
     agent = alone = in_day = wait = 0.0
     waits, resp, spans = [], [], []
@@ -162,6 +173,24 @@ def tasks(intervals, workdays, key_of, a, b):
             t["wait"] += sec
     rows = [dict(t, agent=round(t["agent"]), wait=round(t["wait"])) for t in out.values() if t["agent"] >= 60]
     return sorted(rows, key=lambda t: -t["agent"])
+
+
+def work_ends(intervals, key_of, a, b):
+    """#834: per session, per task (a row's key, "~<sid>" with none) when each of its spans of agent work in [a, b)
+    ended, whatever its length: {sid: {task: [end, ...]}}."""
+    out = {}
+    for i in intervals:
+        if i["kind"] in AGENT and _clip(a, b, i["start"], i["end"]):
+            key, sid = key_of(i)
+            out.setdefault(sid, {}).setdefault(key or "~" + sid, []).append(min(b, i["end"]))
+    return out
+
+
+def owner(ends, at):
+    """#834: the task a session's recap at a time tells of (a recap is written once its turn ended): the one whose work
+    in that session stopped last before it (ends: {task: [end, ...]}); none when no work of it came before."""
+    best = max(((e, k) for k, es in ends.items() for e in es if e <= at), default=None)
+    return best and best[1]
 
 
 def resp_of(days):

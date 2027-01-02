@@ -8,6 +8,7 @@ import json, os, re, subprocess, sys, time
 from mycenter.sessions import marks
 from mycenter.settings import config
 from mycenter.sources import lists
+from mycenter.board import recaps
 
 UNITS = {"d": 86400, "h": 3600, "m": 60, "s": 1}
 SCENARIO = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "demo", "scenario.json")
@@ -41,13 +42,13 @@ def transcript(s, cwd, now, mock=""):
                                                                      "content": [marks.INSTRUCTION]}}]
     if s.get("color"):
         recs.append({"type": "agent-color", "agentColor": s["color"], "sessionId": sid})
-    n, last_text_ts, last_prompt = 0, None, None
+    n, last_text_ts, last_prompt, prompt_ts = 0, None, None, None
     turns = s.get("turns", [])
     for k, turn in enumerate(turns):
         t = when(turn["at"], now)
         if "you" in turn:
             recs.append({**base, "type": "user", "timestamp": iso(t), "message": {"role": "user", "content": turn["you"]}})
-            last_prompt = turn["you"].strip()[:500]
+            last_prompt, prompt_ts = turn["you"].strip()[:500], iso(t)
             continue
         for i, (name, arg) in enumerate(turn.get("tools", [])):
             n += 1
@@ -71,7 +72,7 @@ def transcript(s, cwd, now, mock=""):
             {"type": "tool_use", "id": "toolu_demo_now", "name": name, "input": _tool_input(name, arg)}]}})
     if s.get("away"):
         recs.append({**base, "type": "system", "subtype": "away_summary", "content": s["away"], "timestamp": iso(now - 120)})
-    return recs, last_text_ts, last_prompt
+    return recs, last_text_ts, last_prompt, prompt_ts
 
 
 def project_dir(claude, cwd):
@@ -146,7 +147,7 @@ def build(root, pids, scenario=SCENARIO, now=None, home=None, mock=""):
         cwd = os.path.join(home, sc.get("home", "work"), s.get("repo") or "project")
         if s.get("live") and s.get("repo") in repos and not os.path.isdir(os.path.join(cwd, ".git")):
             clone(cwd, repos[s["repo"]].replace("{bitbucket}", mock + "/bb").replace("{gitlab}", mock + "/gl").replace("{gitea}", mock + "/gt"))
-        recs, text_ts, prompt = transcript(s, cwd, now, mock)
+        recs, text_ts, prompt, prompt_ts = transcript(s, cwd, now, mock)
         d = project_dir(claude, cwd)
         os.makedirs(d, exist_ok=True)
         with open(os.path.join(d, s["id"] + ".jsonl"), "w", encoding="utf-8") as f:
@@ -164,7 +165,7 @@ def build(root, pids, scenario=SCENARIO, now=None, home=None, mock=""):
         rc = s.get("recap")
         if rc:  # DEMO-4: the recaps come from the scenario, fresh (of the session's last words), so no model is asked
             at = when(next(t["at"] for t in reversed(s["turns"]) if "claude" in t), now)
-            last[s["id"]] = {"sig": f"{text_ts or ''}|{prompt or ''}"[:300], "at": at, **rc}
+            last[s["id"]] = {"sig": recaps.sig_of({"last_text_ts": text_ts, "last_prompt_ts": prompt_ts, "last_prompt": prompt}), "at": at, **rc}
             for e in reversed(s.get("earlier", [])):
                 feed.append({"sid": s["id"], "name": s["name"], "at": when(e["at"], now), "task": rc["task"], "done": e["done"], "next": ""})
             feed.append({"sid": s["id"], "name": s["name"], "at": at, **{k: rc[k] for k in ("task", "done", "next")}})
