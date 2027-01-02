@@ -105,6 +105,28 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class HalfAPoll(unittest.TestCase):
+    def test_a_server_failing_halfway_gives_its_last_ones_whole(self):
+        """#826: a server whose reviews' ask failed after its own ones answered gives its last known pull requests,
+        whole: never those and a part of the new, twice; another server's answer is taken as it is."""
+        from mycenter.services import connections
+        a, b = {"url": "https://a.example.org", "me": "me"}, {"url": "https://b.example.org", "me": "me"}
+        old = {"src": "GL", "key": "gl:a/x#1", "base": "https://a.example.org", "category": "waiting"}
+
+        def collect(conn, role, me, tr):
+            if conn is a and role == "reviewer":
+                raise OSError("timed out")
+            return [{"src": "GL", "key": conn["url"] + role, "base": conn["url"]}]
+        with mock.patch.dict(prs._state, {"mine": [old], "reviews": []}), mock.patch.object(prs.cfgmod, "sources", return_value=[a, b]), \
+                mock.patch.object(prs, "_gl_collect", side_effect=collect), mock.patch.object(connections.gitlab, "base", side_effect=lambda c: c["url"]), \
+                mock.patch.object(prs.turn, "my_pr", return_value=("waiting", [])), mock.patch.object(prs.turn, "review", return_value=("me", [])):
+            mine, reviews, errors = prs._poll_gl({}, None)
+        self.assertEqual([p["key"] for p in mine], ["gl:a/x#1", "https://b.example.orgauthor"])
+        self.assertEqual([p["key"] for p in reviews], ["https://b.example.orgreviewer"])
+        self.assertEqual(len(errors), 1)
+        self.assertIn("a.example.org", errors[0])
+
+
 class TwoServers(unittest.TestCase):
     """#816: two GitLabs (or Gitea) with a project of the same path are two repositories: never one clone, one key."""
     A = {"host": "gl", "owner": "team", "repo": "service", "path": "team/service", "base": "https://gitlab-a.example.org"}

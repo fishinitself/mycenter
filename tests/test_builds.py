@@ -600,7 +600,7 @@ class PullRequestChecks(unittest.TestCase):
 
     def test_a_build_that_is_a_check_goes_to_the_pr_row(self):
         from mycenter.board import views
-        mine = [{"key": "gh:acme/app#7", "branch": "PAY-1-fix", "project": "acme", "repo": "app"}]
+        mine = [{"key": "gh:acme/app#7", "src": "GH", "branch": "PAY-1-fix", "project": "acme", "repo": "app"}]
         red = {"state": "failed", "branch": "PAY-1-fix", "src": "github", "where": "acme/app"}
         self.assertEqual(views.pr_of(red, mine), "gh:acme/app#7")
         self.assertIsNone(views.pr_of({**red, "where": "acme/other"}, mine), "another repository's run")
@@ -608,6 +608,39 @@ class PullRequestChecks(unittest.TestCase):
         self.assertEqual(views.pr_of({"state": "failed", "branch": "PAY-1-fix", "src": "teamcity", "where": "Acme / Payments"}, mine),
                          "gh:acme/app#7")  # TeamCity has no repository: by the branch
         self.assertIsNone(views.pr_of({**red, "state": "decide"}, mine), "a decision keeps its row: the PR's has no Approve")
+        # #826: a code host's own CI matches only its own host, server and repository; in doubt a build keeps its row
+        gl = {"key": "gl:team/app#3", "src": "GL", "branch": "feature", "project": "team", "repo": "app", "path": "team/app",
+              "base": "https://gitlab-a.example.org"}
+        gt = {"key": "gt:team/app#4", "src": "GT", "branch": "feature", "project": "team", "repo": "app", "path": "team/app",
+              "base": "https://gitea.example.org"}
+        gh = {**mine[0], "branch": "feature"}
+        run = {"state": "failed", "branch": "feature", "where": "team/app"}
+        self.assertEqual(views.pr_of({**run, "src": "gitlab", "conn": "gitlab-a.example.org"}, [gh, gl, gt]), "gl:team/app#3")
+        self.assertIsNone(views.pr_of({**run, "src": "gitlab", "conn": "gitlab-b.example.org"}, [gh, gl, gt]), "another GitLab")
+        self.assertEqual(views.pr_of({**run, "src": "gitea", "conn": "gitea.example.org"}, [gh, gl, gt]), "gt:team/app#4")
+        self.assertIsNone(views.pr_of({**run, "src": "gitea", "conn": "gitea.example.org", "where": "other/app"}, [gt]), "another repository")
+        self.assertIsNone(views.pr_of({**run, "src": "github", "where": "team/app"}, [gl]), "GitHub's run is no GitLab MR's")
+        self.assertIsNone(views.pr_of({**run, "src": "gitlab", "conn": "gitlab-a.example.org", "where": ""}, [gl]), "no repository")
+        self.assertIsNone(views.pr_of({**run, "src": "teamcity"}, [gh, gl]), "by the branch only, two PRs it could be")
+        self.assertEqual(views.pr_of({**run, "src": "teamcity"}, [gl]), "gl:team/app#3")
+
+
+class NotTheModels(unittest.TestCase):
+    def test_a_failed_build_of_mine_waits_for_me_whatever_the_model_says(self):
+        """RAD-4 (#826): the model says only whether a conversation's last word asks something: whether a build waits
+        for me is the CI rules' (and the user's); the model is not even asked."""
+        import time
+        from unittest import mock
+        from mycenter.board import checks, views
+        from mycenter.sessions import fit
+        from mycenter.sources import builds, prs
+        job = ci.build(src="github", id="1", conn="github", project="o/r", branch="x", conf="ci", conf_name="ci", started_by="me", state="failed")
+        items = builds.items_of([job], {"me"}, [], [], time.time())
+        with mock.patch.object(fit, "known", return_value=([], {})), mock.patch.object(prs, "snapshot", return_value={"mine": []}), \
+                mock.patch.object(checks, "verdict", return_value={"wants": False}) as asked:
+            got = views.feed_out("builds", {"items": items})["items"][0]
+        self.assertEqual((got["needs_me"], got["checked"]), (True, None))
+        asked.assert_not_called()
 
 
 class FixIt(unittest.TestCase):

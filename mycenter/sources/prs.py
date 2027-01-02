@@ -556,25 +556,33 @@ def _gl_collect(conn, role, me, tr):
     return out
 
 
-def _poll_gl(rl, tr):
+def _poll_servers(src, label, conn_mod, conns, whoami, collect, tr):
+    """GitLab's or Gitea's servers, one at a time: a server's pull requests are taken only when all of its asks answered
+    (#826: one that failed halfway gives its last known ones whole, never those and a part of the new, twice)."""
     mine, reviews, errors = [], [], []
-    for conn in cfgmod.sources("gitlab"):
-        name = re.sub(r"^https?://", "", connections.gitlab.base(conn))
+    for conn in conns:
+        base = conn_mod.base(conn)
         try:
-            me = conn.get("me") or (connections.gitlab.get(conn, "/api/v4/user") or {}).get("username") or ""
-            for pr in _gl_collect(conn, "author", me, tr):
+            me = conn.get("me") or whoami(conn)
+            m, r = [], []
+            for pr in collect(conn, "author", me, tr):
                 pr["category"], pr["reasons"] = turn.my_pr(pr, me)
-                mine.append(pr)
-            for pr in _gl_collect(conn, "reviewer", me, tr):
+                m.append(pr)
+            for pr in collect(conn, "reviewer", me, tr):
                 pr["category"], pr["reasons"] = turn.review(pr, me, _bots())
                 pr["me"] = me
-                reviews.append(pr)
+                r.append(pr)
         except Exception as e:
-            errors.append(f"GitLab ({name}): " + cfgmod.err_text(e))
-            m, r = _previous("GL", lambda p: p.get("base") == connections.gitlab.base(conn))
-            mine += m
-            reviews += r
+            errors.append(f"{label} ({re.sub(r'^https?://', '', base)}): " + cfgmod.err_text(e))
+            m, r = _previous(src, lambda p: p.get("base") == base)
+        mine += m
+        reviews += r
     return mine, reviews, errors
+
+
+def _poll_gl(rl, tr):
+    return _poll_servers("GL", "GitLab", connections.gitlab, cfgmod.sources("gitlab"),
+                         lambda c: (connections.gitlab.get(c, "/api/v4/user") or {}).get("username") or "", _gl_collect, tr)
 
 
 # ---------------------------------------------------------------- Gitea and Forgejo (#223)
@@ -670,24 +678,8 @@ def _gt_collect(conn, role, me, tr):
 
 
 def _poll_gt(rl, tr):
-    mine, reviews, errors = [], [], []
-    for conn in cfgmod.sources("gitea"):
-        name = re.sub(r"^https?://", "", connections.gitea.base(conn))
-        try:
-            me = conn.get("me") or (connections.gitea.get(conn, "/api/v1/user") or {}).get("login") or ""
-            for pr in _gt_collect(conn, "author", me, tr):
-                pr["category"], pr["reasons"] = turn.my_pr(pr, me)
-                mine.append(pr)
-            for pr in _gt_collect(conn, "reviewer", me, tr):
-                pr["category"], pr["reasons"] = turn.review(pr, me, _bots())
-                pr["me"] = me
-                reviews.append(pr)
-        except Exception as e:
-            errors.append(f"Gitea ({name}): " + cfgmod.err_text(e))
-            m, r = _previous("GT", lambda p: p.get("base") == connections.gitea.base(conn))
-            mine += m
-            reviews += r
-    return mine, reviews, errors
+    return _poll_servers("GT", "Gitea", connections.gitea, cfgmod.sources("gitea"),
+                         lambda c: (connections.gitea.get(c, "/api/v1/user") or {}).get("login") or "", _gt_collect, tr)
 
 
 # ---------------------------------------------------------------- classification

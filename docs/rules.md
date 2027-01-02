@@ -731,6 +731,8 @@ SRC-9. Consumers subscribe by kind and condition; a source does not know its con
 
 SRC-10. A source's error stays its own: it is shown on the source, the other sources go on, and the last good data stays with its age.
 
+- One server of a source is one answer: its data is taken only when all of its asks answered, else its last good data whole, never those and a part of the new (#826).
+
 SRC-11. A notification about a known object (a robot's mail about a pull request or an issue) is not an object of its own: the board shows the object, whose source already says what changed, and not the notification (MAIL-4).
 
 - A person's message about the object (a mail to me, a link in Slack) is a conversation of its own and stays.
@@ -1056,6 +1058,7 @@ CI-9. The checks of a pull request are the builds on its head commit, whatever C
 
 - A build that is a check of a pull request on the board is shown in that pull request's row, not in a row of its own (SRC-8): the row names the checks that failed, each with its link.
 - A build is taken for a check by its branch (and its repository, when the CI has one); one that waits for my decision (CI-7) keeps its own row, as the pull request's row has no Approve.
+- A code host's own CI (GitHub Actions, GitLab's, Gitea's) is matched to a pull request of the same host, server and repository; any CI by the branch only when one pull request has it. In doubt a build keeps its own row (#826).
 
 CI-10. Approving a build and answering its input happen only on the user's click on the board, which first names what it lets go on (the environment, the answer) and asks once more.
 
@@ -1893,6 +1896,7 @@ RAD-3. Never on the Radar: pull requests of bots and those with enough approvals
 RAD-4. Where words decide (`answer`, `message`, `task_asks`, `task_mail`), two steps: the coarse filter picks the candidates (from a person, to me or about my object, not an ack), then the model check decides for each one whether it wants an answer or a reaction from me, and names it in a few words.
 
 - The other kinds are facts of their source (reviewers, checks, times) and the rules alone decide them.
+- A build is no conversation: whether it waits for the user is the CI rules' and the user's own, never the model's; the model is not asked (#826).
 
 RAD-5. The model sees only candidates, once per change of the object (its signature), and its verdict is kept until the object changes.
 
