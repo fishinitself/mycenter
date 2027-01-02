@@ -887,6 +887,7 @@ CONV-2. A conversation does not wait when it is resolved on the platform, or whe
 - With no `ack_patterns` set, an ack is a short reply (up to four words, no question mark) made only of thanks, thank you, thx, ok, okay, LGTM, done, 👍, спасибо, ок, ага, понял, принято; a reply that starts with thanks (thanks, thank you, спасибо, благодарю) is an ack at any length when it has no question mark and none of but, please, also, но, однако, пожалуйста, ещё.
 - Mentions and greetings (dear, hi, hello, привет, коллеги...) do not count.
 - The user's own list replaces these.
+- A reply that starts with thanks and then names someone with words that are not an ack ("Thanks! @me rerun CI") is a request, not an ack (#840).
 
 CONV-3. A bot's word never waits for me, and it does not hide a person's word before it.
 
@@ -2289,6 +2290,8 @@ SUM-3. **Which tasks.**
 - A task's result is the recap of that task: a session's recap tells of the task whose work in it stopped last before the recap, never of another; one told again later still holds the day it was first told (#834).
 
 SUM-4. **Durations** are hours, never days ("45 min", "1.5 h", "82 h"); the numbers use the page's language.
+
+- None is "0 min", under a minute "<1 min", no value a dash: never a minute where there was none (#840).
 
 SUM-5. **Where.**
 
