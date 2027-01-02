@@ -187,12 +187,10 @@ def top(prs, mail, cal, feeds, dismissed, now=None, journal=None, days=DAYS, pla
     "old" when it passed the strip's end (the tail "Waiting long", RAD-7 "Old"). journal: the strip's memory, changed in
     place. place: RAD-13, {action: "off"} (not on the Radar)."""
     now, place = now or time.time(), place or {}
-    cands = []
+    cands, hidden = [], []
     for e in candidates(prs, mail, cal, feeds, now):
         e["action"] = action_of(e["kind"])
-        if place.get(e["action"]) == "off":
-            continue
-        cands.append(e)
+        (hidden if place.get(e["action"]) == "off" else cands).append(e)
     seen = [e for e in cands if is_seen(e, dismissed)]
     off = {a for a, p in place.items() if p == "off"}
     refs = {e["ref"] for e in seen}
@@ -213,7 +211,10 @@ def top(prs, mail, cal, feeds, dismissed, now=None, journal=None, days=DAYS, pla
     objs = present(prs, mail, feeds)
     journal = journal if journal is not None else {}
     prs_read = not prs.get("enabled") or "ts" not in prs or bool(prs.get("ts")) and not prs.get("errors")
-    done = strip(waiting, seen + put_off, objs, journal, now, days, prs_read)
+    # #830: what a category switched off hides still waits, for the strip's memory: hiding is no change of the object,
+    # so it is not done, and not back when shown again; and it is on no tail of the Radar either
+    hidden = [e for e in hidden if not is_seen(e, dismissed) and not is_later(e, later, now)]
+    done = [e for e in strip(waiting + hidden, seen + put_off, objs, journal, now, days, prs_read) if e["action"] not in off]
     for e in waiting:
         back = (journal.get(stable(e)) or {}).get("back")
         if back:  # RAD-2 review_again: it came back to me: on the strip from then, or its later events
@@ -323,6 +324,16 @@ def compute(dismissed, later, now, journal):
             "layout": lists.layout(), "tail_pills": lists.tail_pills(r)}  # RAD-21: the tails are built-in lists
 
 
+def source_states(snapshots, feeds):
+    """RAD-19: each source's last finished read for the Radar's head: when it began, and whether it failed (#830: its
+    errors as feed.errors_of has them, a crash after a good read too)."""
+    from mycenter.sources import feed
+    fs = {f.name: f for f in feeds}
+    return [{"name": name, "ts": snap.get("ts", 0), "began": fs[name].began if name in fs else 0,
+             "failed": bool(feed.errors_of(fs[name], snap) if name in fs else snap.get("errors"))}
+            for name, snap in snapshots.items() if snap.get("enabled")]
+
+
 def now_top(dismissed=None):
     """The top as the board has it now, from the sources' current views. The views are slow: the top is kept while no
     source read anew, the seen marks are the same and TTL has not passed."""
@@ -332,9 +343,7 @@ def now_top(dismissed=None):
         dismissed = actions.load_state().get("dismissed") or {}
     generic = {f.name: f.snapshot() for f in feed.feeds() if f.generic and f.enabled()}
     snapshots = {"prs": prs.snapshot(), "mail": mail.snapshot(), "calendar": meetings.snapshot(), **generic}
-    began = {f.name: f.began for f in feed.feeds()}  # RAD-19: when each source's last finished read began
-    sources = [{"name": name, "ts": snap.get("ts", 0), "failed": bool(snap.get("errors")), "began": began.get(name, 0)}
-               for name, snap in snapshots.items() if snap.get("enabled")]
+    sources = source_states(snapshots, feed.feeds())
     from mycenter.settings import confgate
     later = actions.load_state().get("later") or {}
     from mycenter.board import checks, recaps

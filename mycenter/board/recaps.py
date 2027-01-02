@@ -75,12 +75,11 @@ def due(sid, sig, busy, now=None, cache=None):
 
 
 def note(live, index):
-    """Queue the live sessions that want a recap: live is [(session, busy)]."""
-    if not settings()[0]:
-        return
-    woke = False
+    """Queue the live sessions that want a recap: live is [(session, busy)]. Whether each works and the mark it ended
+    its turn with are kept whether recaps are on or not (#830: they route its pull requests, REC-7; the recaps only
+    word them)."""
+    on, woke = settings()[0], False
     with _lock:
-        _load()
         for s, busy in live:
             e = s["entry"]
             sid, sig = e.get("id"), sig_of(e)
@@ -90,6 +89,17 @@ def note(live, index):
             if sid and _live_sig.get(sid) != sig:
                 _live_sig[sid] = sig
                 _state["version"] += 1
+        now_live = {s["entry"].get("id") for s, _ in live}
+        for sid in [x for x in _live_sig if x not in now_live]:  # #830: gone: it works on nothing and waits for no one
+            _live_sig.pop(sid)
+            _busy.pop(sid, None)
+            _marks.pop(sid, None)
+        if not on:
+            return
+        _load()
+        for s, busy in live:
+            e = s["entry"]
+            sid, sig = e.get("id"), sig_of(e)
             ag = agents.of(s)  # CX-13: each agent's conversations go to its own helper, on its own gate (CX-14)
             if sid and sig != "|" and sid not in _pending and ag.helper() and modelgate.open_(gate=ag.name) and due(sid, sig, busy):  # SEC-15
                 path = ag.transcript(s, index)

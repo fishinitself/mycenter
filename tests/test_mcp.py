@@ -694,6 +694,32 @@ class Radar(unittest.TestCase):  # RAD-14, MCP-7: the top is decided once; the t
         self.assertIn("No session waits", quiet)
         self.assertIn("Nothing else waits", quiet)
 
+    def test_a_crashed_read_fails_its_source(self):
+        """#830: a source whose last read raised after a good one has failed, in the Radar's head as in its status."""
+        from types import SimpleNamespace
+        ok, crashed = SimpleNamespace(name="lists", began=5, crash=None), SimpleNamespace(name="teams", began=6, crash="OSError: down")
+        snaps = {"lists": {"enabled": True, "ts": 4}, "teams": {"enabled": True, "ts": 3}, "mail": {"enabled": True, "ts": 2, "errors": ["x"]},
+                 "slack": {"enabled": False}}
+        got = {x["name"]: (x["failed"], x["began"]) for x in self.r.source_states(snaps, [ok, crashed])}
+        self.assertEqual(got, {"lists": (False, 5), "teams": (True, 6), "mail": (True, 0)})
+
+    def test_a_category_off_is_no_change(self):
+        """#830: a category switched off hides what waits in it, but the object did not change: it is not done (on no
+        tail), and shown again it is not back (again); only what happened to it moves it."""
+        now = 1_800_000_000.0
+        prs = {"enabled": True, "ts": now, "mine": [{"key": "p", "repo": "r", "id": 1, "title": "p", "updated": now - 100, "needs_me": True}],
+               "reviews": []}
+        journal = {}
+        self.assertEqual([e["ref"] for e in self.top(prs, {}, {}, {}, {}, now, journal)["top"]], ["pr:p"])
+        off = self.top(prs, {}, {}, {}, {}, now + 60, journal, place={"mypr": "off"})
+        self.assertEqual((off["top"], off["done"]), ([], []))
+        back = self.top(prs, {}, {}, {}, {}, now + 120, journal)["top"]
+        self.assertEqual([(e["ref"], e.get("again", False)) for e in back], [("pr:p", False)])
+        mine = dict(prs, mine=[dict(prs["mine"][0], needs_me=False)])  # it really stopped waiting while hidden
+        self.top(mine, {}, {}, {}, {}, now + 180, journal, place={"mypr": "off"})
+        self.assertEqual(self.top(mine, {}, {}, {}, {}, now + 240, journal, place={"mypr": "off"})["done"], [], "off: on no tail")
+        self.assertEqual([e["ref"] for e in self.top(mine, {}, {}, {}, {}, now + 300, journal)["done"]], ["pr:p"], "on again: done")
+
     def test_the_strip(self):  # RAD-10: each at its last event; RAD-7: done stays (faded) till the strip's end, gone and in work leave, old waits below
         now = 1_800_000_000.0
         pr = lambda k, age_d, **kw: {"key": k, "repo": "r", "id": 1, "title": k, "updated": now - age_d * 86400, "needs_me": True, "role": "reviewer", **kw}
