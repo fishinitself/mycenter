@@ -288,17 +288,22 @@ def expected_branch(key, branch=None, host=None, ws=None):
     return tmpl.format(key=key) if tmpl and key else None
 
 
+def host_of(clone, host=None):
+    """#855: the host whose branch template a task follows: the one the caller knows, else its clone's remote's."""
+    return host or ((links.repo_of(clone) or {}).get("host") if clone else None)
+
+
 def reuse(clone, path, key, branch=None, host=None):
     """#849: an existing folder a task would run in, checked as ensure_worktree checks one: this clone's, on the branch
     the task works on (the template's when none is asked for); else the user is told and nothing is switched."""
-    return _own(clone, os.path.expanduser(path), expected_branch(key, branch, host))
+    return _own(clone, os.path.expanduser(path), expected_branch(key, branch, host_of(clone, host)))
 
 
 def ensure_worktree(clone, path, key, branch=None, host=None):
     """Create (or reuse) the task's worktree. Returns the directory to run the session in."""
     ws = settings()
     path = os.path.expanduser(path)
-    want = expected_branch(key, branch, host, ws)  # #849: the template's branch is known before a reuse is checked
+    want = expected_branch(key, branch, host_of(clone, host), ws)  # #849: the template's branch is known before a reuse is checked
     if os.path.isdir(path):  # already there: reused only if it is this clone's, on this branch (#824)
         return _own(clone, path, want)
     if want:
@@ -312,9 +317,8 @@ def ensure_worktree(clone, path, key, branch=None, host=None):
     if branch:
         args = ["worktree", "add", path, branch]  # git creates a tracking branch from origin/<branch> if needed
     else:
-        tmpl = (ws.get("branch") or {}).get("github" if host == "gh" else "bitbucket")
         base = _default_ref(clone)
-        args = ["worktree", "add", "-b", tmpl.format(key=key), path, base] if tmpl else ["worktree", "add", "--detach", path, base]
+        args = ["worktree", "add", "-b", want, path, base] if want else ["worktree", "add", "--detach", path, base]
     os.makedirs(os.path.dirname(path), exist_ok=True)
     ops.step("worktree")
     rc, out, err = _git(clone, *args, timeout=120)

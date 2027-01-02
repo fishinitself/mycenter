@@ -73,8 +73,9 @@ def create_issue_session(key, mode, cwd_in, extra, model, effort, lang, also=Non
     place = None
     if mode in ("place", "worktree"):
         place = places.make(key=issue["key"])
-        clone = w["project"] if w["repo"] else None
-        cwd = places.add_repo(place, clone, issue["key"], w["branch"], (links.repo_of(clone) or {}).get("host")) if clone else place
+        project = w["project"]  # #855: the clone the facts point to, also for an old place that is a repository itself
+        clone = project if project and os.path.isdir(os.path.join(project, ".git")) else None
+        cwd = places.add_repo(place, clone, issue["key"], w["branch"]) if clone else place
         mode = "worktree"  # the prefix remembers the repository, not the place
     elif mode in ("project", "clone"):
         cwd = w["project"]

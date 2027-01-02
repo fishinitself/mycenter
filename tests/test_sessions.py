@@ -537,6 +537,47 @@ class Places(_PlacesBase):
         made = self.p.make(key="ABC-11")
         self.assertFalse(self.p.registry()[made].get("adopted"), "made by the board: its own")
 
+    def test_an_issue_session_checks_an_old_task_folder(self):
+        """#855: the new-session dialog for an issue whose folder is a clone of another repository (where() leaves its
+        "repo" empty then): Create tells the user, and no session starts there."""
+        from mycenter.board import asks
+        from mycenter.settings.i18n import UserError
+        other, mine, svc = self.repo("other"), os.path.join(self.root, "ABC-1"), self.repo("svc")
+        subprocess.run(["git", "clone", "-q", other, mine], check=True, capture_output=True)
+        with mock.patch.object(asks.actions, "jira_issue", return_value={"key": "ABC-1", "summary": "x"}), \
+             mock.patch.object(asks.repos, "where", return_value={"project": svc, "repo": None, "branch": None}), \
+             mock.patch.object(asks.base, "task_notes", return_value=[]), mock.patch.object(asks.ops, "step"), \
+             mock.patch.object(asks.actions, "launch", return_value="sid") as launch:
+            with self.assertRaises(UserError) as cm:
+                asks.create_issue_session("ABC-1", "place", None, "", None, None, "en")
+            self.assertEqual(cm.exception.code, "worktree_not_repo")
+            self.assertFalse(launch.called)
+            asks.repos._kept.clear()  # the dialog asked again
+            with mock.patch.object(asks.repos, "where", return_value={"project": mine, "repo": None, "branch": None}):
+                asks.create_issue_session("ABC-1", "place", None, "", None, None, "en")
+            self.assertEqual(launch.call_args[0][0], mine, "the facts point to the folder's own clone: it works there")
+
+    def test_the_template_follows_the_clones_host(self):
+        """#855: a caller that does not know the host (a Linear task) gets the template of its clone's remote: a GitHub
+        clone's worktree is checked against branch.github, not branch.bitbucket."""
+        from mycenter.settings.i18n import UserError
+        clone = self.repo("svc")
+        path = os.path.join(self.root, "L", "svc")
+        subprocess.run(["git", "worktree", "add", "-q", "-b", "bb/ABC-6", path], cwd=clone, check=True, capture_output=True)
+        tm = {"branch": {"github": "gh/{key}", "bitbucket": "bb/{key}"}, "fetch": False}
+        with mock.patch.object(self.ws, "settings", return_value=tm), \
+             mock.patch.object(self.ws.links, "repo_of", return_value={"host": "gh", "owner": "me", "repo": "svc"}):
+            with self.assertRaises(UserError) as cm:
+                self.ws.ensure_worktree(clone, path, "ABC-6")
+            self.assertEqual(cm.exception.code, "worktree_other_branch")
+            with self.assertRaises(UserError):
+                self.ws.reuse(clone, path, "ABC-6")
+            made = self.ws.ensure_worktree(clone, os.path.join(self.root, "M", "svc"), "ABC-7")
+            head = subprocess.run(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=made, capture_output=True, text=True).stdout.strip()
+            self.assertEqual(head, "gh/ABC-7", "a new worktree takes the same template")
+        with mock.patch.object(self.ws, "settings", return_value=tm):
+            self.assertEqual(self.ws.ensure_worktree(clone, path, "ABC-6"), path, "no remote: the Bitbucket template, as before")
+
     def test_a_reused_worktree_is_on_the_templates_branch(self):
         """#849: with branch.github = "task/{key}", a worktree already there on another branch is not reused silently;
         one on the template's branch is."""
