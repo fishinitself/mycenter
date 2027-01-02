@@ -190,6 +190,84 @@ class Page(unittest.TestCase):
         self.assertEqual((day["w1"], day["resp"]), (18 * H, 1800))
         self.assertEqual(day["you"], summary.day([], [9 * H, 17 * H, 18 * H], 0, DAY)["you"], "one answer, once")
 
+    def test_a_day_and_its_week_agree(self):
+        """#861: the same journal read day by day and as a week gives each day the same numbers: my prompt at 00:01 cuts
+        the credit of Monday's last one (23:50) in Monday's view too; my prompt at Tuesday 23:58 is my time after
+        midnight in Wednesday's view too; a wait for me open since Monday 15:00 counts only today (Wednesday), never on
+        an earlier day of the week; a recap written at 00:04 of work that stopped at 23:58 is Monday's, in Monday's view
+        as in the week's; one of Tuesday's work is Tuesday's, never Monday's."""
+        from mycenter.board import recaps
+        M = time.mktime((2026, 12, 7, 0, 0, 0, 0, 0, -1))
+        T, W = M + DAY, M + 2 * DAY
+        now = W + 13 * H
+        work = [("s", M + 9 * H, M + 10 * H, "ABC-1"), ("s", M + 23 * H + 50 * 60, M + 23 * H + 58 * 60, "ABC-2"),
+                ("s", T + 9 * H, T + 11 * H, "ABC-1")]
+        prompts = [M + 9 * H, M + 18 * H, M + 23 * H + 50 * 60, T + 60, T + 9 * H, T + 12 * H, T + 23 * H + 58 * 60,
+                   W + 9 * H, W + 12 * H]
+
+        class Store:
+            def __init__(self, path): pass
+            def intervals(self, start, end):
+                out = [{"kind": "work", "start": max(x, start), "end": min(y, end), "sid": sid, "tasks": [k],
+                        "whole": (x, y)} for sid, x, y, k in work if x < end and y > start]
+                return out + [{"kind": "gap", "start": M + 15 * H, "end": None, "sid": "q", "tasks": [], "open": "human"}]
+            def events(self, start, end): return [{"kind": "started", "at": x, "sid": "s"} for x in prompts if start <= x < end]
+            def prs(self, start, end): return {}
+            def close(self): pass
+
+        feed = [{"sid": "s", "at": T + 240, "done": "Fixed B"}, {"sid": "s", "at": T + 12 * H, "done": "Fixed A again"}]
+        with tempfile.TemporaryDirectory(dir=TMP) as tmp, patch.object(page.config, "DATA", tmp), \
+                patch.object(page.config, "get", return_value={"activity_days": 90}), \
+                patch.object(page.activity, "Store", Store), patch("time.time", return_value=now), \
+                patch.object(page.agents, "live_sessions", return_value=[{"entry": {"id": "q"}, "name": "Q"}]), \
+                patch.object(page.actions, "load_state", return_value={}), \
+                patch.object(recaps, "_load"), patch.object(recaps, "_feed", feed):
+            Path(tmp, "activity.db").touch()
+            days = [page.view([x, x + DAY]) for x in (M, T, W)]
+            week = page.view([M, T, W, W + DAY])
+        pick = lambda d: {k: d[k] for k in ("agent", "you", "wait", "w0", "w1", "resp")}
+        for i in range(3):
+            self.assertEqual(pick(week["days"][i]), pick(days[i]["days"][0]), i)
+        self.assertEqual([d["wait"] for d in week["days"][:2]], [0, 0], "an open wait counts only today")
+        self.assertGreater(days[2]["days"][0]["wait"], 0)
+        done = lambda v: {r["key"]: r["done"] for r in v["tasks"]}
+        self.assertEqual((done(days[0]).get("ABC-2"), done(week).get("ABC-2")), ("Fixed B", "Fixed B"))
+        self.assertEqual((done(days[0]).get("ABC-1"), done(days[1]).get("ABC-1")), (None, "Fixed A again"), "Tuesday's work, Tuesday's")
+
+    def test_the_period_before_is_cut_as_today_is_at_now(self):
+        """#861, SUM-6: yesterday cut at the hour today has reached is read as today: a wait for me going on at the cut
+        is open there: it stretches the workday to the cut and is no response yet; the same morning gives the same
+        share both days."""
+        Y = time.mktime((2026, 12, 7, 0, 0, 0, 0, 0, -1))
+        D = Y + DAY
+        now = D + 10 * H
+        def store_for(base, end_of_wait):
+            class Store:
+                def __init__(self, path): pass
+                def intervals(self, start, end):
+                    w = [{"kind": "work", "start": base + 9 * H, "end": base + 9 * H + 600, "sid": "s", "tasks": [], "whole": (base + 9 * H, base + 9 * H + 600)}]
+                    x, y = base + 9 * H + 600, end_of_wait
+                    if y is None:
+                        w.append({"kind": "gap", "start": x, "end": None, "sid": "s", "tasks": [], "open": "human"})
+                    elif x < end:
+                        w.append({"kind": "human", "start": x, "end": min(y, end), "sid": "s", "tasks": [], "whole": (x, y), "by": "prompt"})
+                    return [i for i in w if i["start"] < end]
+                def events(self, start, end): return [{"kind": "started", "at": t, "sid": "s"} for t in (base + 9 * H, base + 11 * H) if start <= t < end]
+                def prs(self, start, end): return {}
+                def close(self): pass
+            return Store
+        with tempfile.TemporaryDirectory(dir=TMP) as tmp, patch.object(page.config, "DATA", tmp), \
+                patch.object(page.config, "get", return_value={"activity_days": 90}), patch("time.time", return_value=now), \
+                patch.object(page.agents, "live_sessions", return_value=[{"entry": {"id": "s"}, "name": "S"}]):
+            Path(tmp, "activity.db").touch()
+            with patch.object(page.activity, "Store", store_for(D, None)):
+                today = page.view([D, D + DAY], with_tasks=False)["days"][0]
+            with patch.object(page.activity, "Store", store_for(Y, Y + 11 * H)):
+                before = page.view([Y, Y + DAY], cut=Y + 10 * H, with_tasks=False)["days"][0]
+        share = lambda d: d["wait"] / (d["in_day"] + d["wait"])
+        self.assertEqual((before["w1"], before["resp"]), (Y + 10 * H, None))
+        self.assertAlmostEqual(share(before), share(today), places=2)
+
     def test_each_task_gets_its_own_recap(self):
         """#834: a session that worked on ABC-1, then on ABC-2: each row gets the recap of its own task (written after
         its work stopped), never the other's; a recap told again the next day (REC-4 keeps one entry) still holds the day

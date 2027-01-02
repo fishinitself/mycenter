@@ -2271,6 +2271,7 @@ SUM-1. **Numbers.**
 - A response is a wait I ended, once: by my prompt or my answer to its question; a wait the agent left by itself is none, and my answer counts as a prompt of mine (my time, my workday) (#859).
 - A day with agent work or a prompt of mine is shown, a day of agents alone too.
 - A live session's wait for the user open since before the period counts in it, in a day as in a week (#832).
+- A day and its week give each day the same numbers (#861): my prompts are read from a little before the period (a prompt at 23:58 is my time after midnight) to a little after it (the credit of its last one is the gap to the next); a wait still open counts only in the day that holds now, in a week as in a day.
 
 SUM-1a. **The peak** (#667) is the most agents that worked at one moment (subagents too, ACT-2a), not the highest 10-minute step of the chart: four agents together for three minutes peak at 4 though their step averages less than 2.
 
@@ -2303,6 +2304,7 @@ SUM-3. **Which tasks.**
 - A row puts its task in focus on the map, or its session when it has no task.
 - A task's result is the recap of that task: a session's recap tells of the task whose work in it stopped last before the recap, never of another; one told again later still holds the day it was first told (#834).
 - Whose a recap is was settled when it was first told: told again later, it moves to no other task and to no later day (#853).
+- A recap is of the day its work stopped in: one written at 00:04 of work that stopped at 23:58 is the day before's, in that day as in its week; the work a day before and after the period is read for it (#861).
 
 SUM-4. **Durations** are hours, never days ("45 min", "1.5 h", "82 h"); the numbers use the page's language.
 
@@ -2327,6 +2329,7 @@ SUM-6. **Against the period before** (#568).
 
 - Under each of the four numbers, its value in the period before ("The week before: ×5.2", "The day before: …"; the wait share for *waited for me*), green when it went the good way (leverage, parallel and on their own up, the wait share down), red when the bad way, nothing when that period had no work.
 - While the period runs, it is compared with the same part of the one before: the same day and the same wall-clock hour, across a clock change ("The week before by now: …", "Yesterday by this hour: …").
+- That part is read as today is at now: a wait for me going on at its hour is open there (no response yet, and it stretches the workday to that hour), and nothing after the hour counts, so the same morning compares the same (#861).
 
 SUM-7. **What it gave** (#569).
 
