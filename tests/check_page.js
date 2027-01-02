@@ -738,8 +738,8 @@ if (unknown.length) { console.error("Settings fields with no entry in mycenter/s
   if (dy.length !== 2 || (dy[1] - dy[0]) / 3600e3 !== 25) fail("sumBounds day (SUM-5): a day with the clock back is 25 h");
   process.env.TZ = tz; if (tz === undefined) delete process.env.TZ;
   // SUM-4: hours, never days; the page's language
-  const durs = [20, 45 * 60, 90 * 60, 82 * 3600].map(en.sumDur).join("|"), rdur = ru.sumDur(90 * 60);
-  if (durs !== "1 min|45 min|1.5 h|82 h" || rdur !== "1,5 ч") fail("sumDur (SUM-4): " + durs + " " + rdur);
+  const durs = [null, 0, 20, 60, 45 * 60, 90 * 60, 82 * 3600].map(en.sumDur).join("|"), rdur = ru.sumDur(90 * 60);
+  if (durs !== "—|0 min|<1 min|1 min|45 min|1.5 h|82 h" || rdur !== "1,5 ч") fail("sumDur (SUM-4, #840): " + durs + " " + rdur);
   // SUM-2: leverage, parallel over the steps an agent worked (#567), the peak, the server's median response over the
   // period (#794: a day's own median is not it), on their own,
   // the wait share inside my workdays; a day with no prompt of mine counts (#567); the two hours waited most

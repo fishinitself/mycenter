@@ -49,12 +49,21 @@ class Rules:
         if "👍" in t and not words:
             return True
         lead = next((x for x in THANKS if words[:len(x.split())] == x.split()), None)
-        if lead and not any(w in ACK_BUT for w in words):
+        if lead and not any(w in ACK_BUT for w in words) and not self._asks_someone(t):
             return True
         rest = " ".join(words)
         for w in sorted(ACK_WORDS, key=len, reverse=True):
             rest = re.sub(r"(?<!\w)" + re.escape(w) + r"(?!\w)", " ", rest)
         return bool(words) and len(words) <= ACK_MAX_WORDS and not rest.split()
+
+    def _asks_someone(self, t):
+        """#840: after a mention (@me, @login, [~name]) come words that are not themselves an ack: "Thanks! @me rerun CI"
+        asks me, "@bob thanks for the fix" does not."""
+        for m in MENTION_ANY.finditer(t):
+            after = t[m.end():].strip(" \t\n,.:;!—-")
+            if re.search(r"\w", MENTION_ANY.sub(" ", after)) and not self.is_ack(after):
+                return True
+        return False
 
     def asks(self, text):
         return self.ask is None or any(r.search(text or "") for r in self.ask)

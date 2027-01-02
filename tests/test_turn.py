@@ -58,6 +58,17 @@ class Conversations(unittest.TestCase):
                       "спасибо, а когда будет релиз?", "thank you, please also update the docs", "@alice let's post it on our blog too"):
             self.assertFalse(self.t.Rules().is_ack(reply), reply)  # a question, a request or more words is not an ack
 
+    def test_conv2_thanks_with_a_request_to_someone_waits(self):
+        """#840: a reply that starts with thanks and then asks someone by name keeps the request; thanks to someone
+        named stays an ack; the user's own ack_patterns still decide."""
+        r = self.t.Rules()
+        for reply in ("Спасибо! @me проверь сборку до релиза", "Thanks! @me rerun CI before merging",
+                      "Thank you [~alice], now [~bob] merge it"):
+            self.assertFalse(r.is_ack(reply), reply)
+        for reply in ("Thanks @bob!", "@bob thanks for the fix", "Thanks, @bob, thank you!", "Thanks for the review @alice @bob."):
+            self.assertTrue(r.is_ack(reply), reply)
+        self.assertTrue(self.t.Rules(ack=[r"^thanks"]).is_ack("Thanks! @me rerun CI before merging"), "the user's list")
+
     def test_conv3_a_bot_does_not_wait(self):
         self.assertIsNone(self.waits([msg("sonarcloud", "Quality gate passed", bot=True)]))
 

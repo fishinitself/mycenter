@@ -28,10 +28,14 @@ function sumParWords(x) {
   const n = Math.round(x);
   return x < 1.2 ? ["sumParOne"] : n >= 2 && Math.abs(x - n) < 0.2 ? ["sumParAbout", String(n)] : ["sumParAvg", sumNum(x, 1, true)];
 }
-// SUM-4: hours as hours (no days): "45 min", "1,5 h", "82 h"
+// SUM-4: hours as hours (no days): "45 min", "1,5 h", "82 h"; #840: none is "0 min", under a minute "<1 min", no
+// value a dash (a minute shown where there was none would be a number made up)
 function sumDur(sec) {
-  const m = Math.round((sec || 0) / 60);
-  if (m < 60) return Math.max(m, 1) + " " + t("min");
+  if (sec == null || Number.isNaN(sec)) return "—";
+  if (sec <= 0) return "0 " + t("min");
+  if (sec < 60) return "<1 " + t("min");
+  const m = Math.round(sec / 60);
+  if (m < 60) return m + " " + t("min");
   return sumNum(m < 600 ? Math.round(m / 6) / 10 : Math.round(m / 60)) + " " + t("h");
 }
 function sumFmtDay(d, opts) { return d.toLocaleDateString(LANG, opts); }
