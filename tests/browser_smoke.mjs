@@ -2271,9 +2271,15 @@ try {
       said = ["m2"]; out.push(await searchMatch("v2"), n);  // a new one: asked, and it changed
       out.push(sessHit({entry: {id: "m2"}, prs: [], waits: []}), sessHit({entry: {id: "m1"}, prs: [], waits: []}));
       n = 0; await refresh(); await new Promise(r => setTimeout(r, 50)); out.push(n);  // the board's own poll asks it
+      // #853: two asks of the same query; the second answers first, the first comes later: the second's stays
+      const gates = []; api = (p, b) => p === "/api/match" ? new Promise(r => gates.push(r)) : a0(p, b);
+      const first = searchMatch("v3"), second = searchMatch("v4");
+      gates[1]({live: ["fresh"], recaps: []}); await second;
+      gates[0]({live: ["old"], recaps: []}); await first;
+      out.push([...MATCH.live].join() + ":" + MATCH.ver);
     } catch (x) { out.push("ERR " + x.message); } finally { $("q").value = ""; await searchMatch(); api = a0; }
     return out.join(); })()`, "search asked again");
-  if (again !== "2,false,1,true,2,1,0,1") errors.push("the search: exact over text, asked again on a new answer (#842): " + again);
+  if (again !== "2,false,1,true,2,1,0,1,fresh:v4") errors.push("the search: exact over text, asked again on a new answer (#842): " + again);
   // M-0d (#626): a list's pull request with a task key in its title is a pull request: "Open the PR", and the task
   // as a related link; no row picks its open word itself
   const objs = await ev(`(() => {

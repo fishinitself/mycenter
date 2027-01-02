@@ -27,14 +27,17 @@ const qWords = () => $("q").value.trim().toLowerCase().split(/\s+/).filter(Boole
 // #613: the whole text of the sessions and recaps (not in the poll) is searched by the server, once per query and
 // board answer: #842: the same query asks again once the board has read the sessions anew (ver: that answer's time)
 let MATCH = {q: "", ver: null, live: new Set(), recaps: new Set()};
-// true when what it matched changed
+// true when what it matched changed. #853: only the latest ask's answer is kept (a clearing counts): an earlier one
+// that comes later never replaces it
+let MATCH_ASK = 0;
 async function searchMatch(ver = null) {
   const q = qWords().join(" ");
   if (q === MATCH.q && ver === MATCH.ver) return false;
+  const ask = ++MATCH_ASK;
   if (!q) { MATCH = {q, ver, live: new Set(), recaps: new Set()}; return false; }
   try {
     const r = await api("/api/match", {q});
-    if (qWords().join(" ") !== q) return false;
+    if (ask !== MATCH_ASK || qWords().join(" ") !== q) return false;
     const was = MATCH, sig = m => [...m.live].sort() + "|" + [...m.recaps].sort();
     MATCH = {q, ver, live: new Set(r.live || []), recaps: new Set(r.recaps || [])};
     return was.q !== q || sig(was) !== sig(MATCH);

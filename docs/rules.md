@@ -2294,6 +2294,7 @@ SUM-3. **Which tasks.**
 - Seven rows show; the rest fold into one line.
 - A row puts its task in focus on the map, or its session when it has no task.
 - A task's result is the recap of that task: a session's recap tells of the task whose work in it stopped last before the recap, never of another; one told again later still holds the day it was first told (#834).
+- Whose a recap is was settled when it was first told: told again later, it moves to no other task and to no later day (#853).
 
 SUM-4. **Durations** are hours, never days ("45 min", "1.5 h", "82 h"); the numbers use the page's language.
 
@@ -2388,6 +2389,7 @@ PANE-9. The explicit board filter narrows Sessions, Tasks, the Radar, Recaps and
 - An issue's key, a pull request's link or repo#12 names one thing: what is exactly it comes first in each pane (ABC-1 before ABC-12; on the Radar above the strip, out of a folded tail too), and a pull request is found by its link and by its name alike.
 - A found thing acted on ends the search, and "↩" by the box brings it back.
 - One rule on the page and in the archive, for GitHub, Bitbucket, GitLab (`repo!7`, `/-/merge_requests/7`) and Gitea (`/pulls/7`); a task linked by hand is one of a session's names in the archive too; a thing's rank is the better of its names' and its text's; the same query is asked again once the board has read the sessions anew (#842).
+- Of two asks of the server's search only the latest one's answer is kept; an earlier answer that comes later never replaces it (#853).
 
 PANE-10. The legacy board-filter archive below Sessions costs nothing while folded: the board reads only how many past sessions there are.
 
