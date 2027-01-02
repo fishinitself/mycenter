@@ -2420,6 +2420,7 @@ PANE-12. **Local history** (#326).
 - Use FTS5 when available and equivalent literal matching otherwise.
 - Searches and context requests require the board token.
 - Clients supply no paths.
+- A Codex prompt that starts with a tag of its own (`<project>`, `<task>`) is a prompt; only the blocks Codex adds (its context, instructions, an aborted turn, a shell command's output) are left out, by one rule for the reader and the index. A log is read anew when its first 4 KiB or its last bytes before the saved point changed (#844).
 
 PANE-13. **Evidence** (#327).
 

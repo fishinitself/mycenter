@@ -26,7 +26,7 @@ def message(agent, rec):
             return None
         role = msg.get("role")
         text = codexlog._text(msg.get("content"), "input_text" if role == "user" else "output_text")
-        if role == "user" and text.startswith(("<", "# AGENTS.md instructions")):
+        if role == "user" and codexlog.is_service(text):  # #844: Codex's own blocks, one rule with the reader
             return None
     if role in ("user", "assistant") and text.strip():
         return ("me" if role == "user" else "agent", text.strip(), str(rec.get("timestamp") or ""))
@@ -61,10 +61,23 @@ def thread_id(f):
     return meta.get("id")
 
 
+HEAD = 4096  # #844: the first bytes of a log, whose print tells a log rewritten in place from one appended to
+
+
 def boundary(f, pos):
-    # A raw log tail may include tool output or other excluded content.
+    """The print of what was read up to pos: its first HEAD bytes, then the 128 before pos (a raw log tail may include
+    tool output or other excluded content). #844: the tail alone took a log rewritten with the same last bytes for an
+    append, and kept its old text."""
+    f.seek(0)
+    head = hashlib.sha256(f.read(min(pos, HEAD))).digest()
     f.seek(max(0, pos - 128))
-    return hashlib.sha256(f.read(min(pos, 128))).digest()
+    return head + hashlib.sha256(f.read(min(pos, 128))).digest()
+
+
+def same_boundary(saved, now):
+    """The saved print is this one; one saved before #844 (the tail's alone) is checked by its tail, and the next save
+    writes the whole print."""
+    return saved == now or (len(saved or b"") == 32 and saved == now[32:])
 
 
 class LogStore:
@@ -120,7 +133,7 @@ class LogStore:
         pos = 0
         # The tail at the saved boundary distinguishes an append from a log rewritten in place.
         if old and old["inode"] == str(st.st_ino) and old["size"] < st.st_size and old["pos"]:
-            if boundary(f, old["pos"]) == old["tail"]:
+            if same_boundary(old["tail"], boundary(f, old["pos"])):
                 pos = old["pos"]
         if not pos and old:
             self.remove(path)

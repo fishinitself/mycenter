@@ -55,6 +55,18 @@ class TheTestsOwnCodex(unittest.TestCase):
         self.assertTrue(server.exe().startswith(TMP), server.exe())
 
 
+class UserText(unittest.TestCase):
+    def test_a_prompt_with_its_own_tag_is_mine(self):
+        """#844: a prompt of mine that opens with a tag (<task>, <project>) is words of mine (a hand-over is confirmed
+        by it); the blocks Codex adds are not."""
+        said = lambda t: codexlog.user_text({"content": [{"type": "input_text", "text": t}]})
+        for t in ("<task>Fix ABC-1</task>", "<project>web</project> run the tests"):
+            self.assertEqual(said(t), t)
+        for t in ("<environment_context>\n<cwd>/w</cwd>", "<turn_aborted>", "<user_shell_command>ls</user_shell_command>",
+                  "<user_instructions>x", "# AGENTS.md instructions for /w"):
+            self.assertEqual(said(t), "", t)
+
+
 class Base(unittest.TestCase):
     def setUp(self):
         self.d = tempfile.mkdtemp(dir=TMP)
