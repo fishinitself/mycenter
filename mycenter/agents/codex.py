@@ -371,6 +371,11 @@ class Codex(Agent):
         cwd = os.path.expanduser(cwd)
         if not os.path.isdir(cwd):
             raise i18n.UserError("no_dir", path=cwd)
+        if resume and name and not fork:  # CX-21 (#822): a name given while it was closed goes to Codex's own store,
+            try:                           # which its app, `codex resume` and the board read; not reached: kept locally
+                self.change(resume, name=name)
+            except i18n.UserError:
+                pass
         ops.step("terminal")
         if self.in_app():
             if fork:

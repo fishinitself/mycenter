@@ -1485,6 +1485,7 @@ CX-21. The board renames a Codex session in Codex itself (the app-server's threa
 
 - Close types /exit into a command line session's idle tab, as for Claude (S-17, S-18 for its note); a thread in the ChatGPT app leaves the board until its next turn, and the app keeps it (S-20).
 - No model or compact: Codex gives no way to set them from outside (its color the board keeps, CX-7).
+- A name given while the session was closed goes to Codex's store when it is resumed (never on a fork, a new thread); not reached, it opens anyway and the name stays the board's (#822).
 
 CX-22. Codex is tested against Codex itself, not only against a format the board wrote (#301).
 
@@ -2639,6 +2640,7 @@ ASG-22. **A task whose arrival cannot be proven is not sent again by itself** (#
 - A closed target's log is read from the index.
 - A move whose task was recovered before its send sends nothing.
 - A command (a text starting with `/`) is no task: it goes without an outbox or an assignment.
+- Sent again, elsewhere or dropped, an unsure one is let go (cancelled): the new hand-over owns the text's prompt, one proof for one hand-over, and a dropped one is watched no more and ages out (#822).
 
 ASG-22a. **An unsure task is settled however late and wherever** (#768).
 

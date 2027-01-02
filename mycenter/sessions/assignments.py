@@ -47,6 +47,7 @@ MOVES = {
     (SENT, "arrived"): WORKING,
     (UNSURE, "arrived"): WORKING,     # ASG-22: it arrived after all (late, or found when sent again)
     (SENT, "lost"): UNSURE,           # ASG-20, ASG-22: a send with no proof after HOLD
+    (UNSURE, "let_go"): CANCELLED,    # ASG-22 (#822): sent again, elsewhere or dropped: watched no more
     (WORKING, "ended"): DONE,         # ASG-8: its turn ended (a mark of its own, or QUIET)
     (WORKING, "gone"): DONE,          # ASG-8: its session went away
 }
@@ -546,10 +547,14 @@ def _mine(a, token):
 
 
 def release(st, aid, token=None):
-    """ASG-13: the claimed task went on: nothing to give back."""
+    """ASG-13: the claimed task went on: nothing to give back. An unsure one it was is let go (#822): sent again it is
+    the new one's, so a prompt of that text is never taken for the old one (one proof, one hand-over); dropped, it is
+    watched no more and ages out like any settled one."""
     a = next((x for x in st.get("assignments", []) if x["id"] == aid), None)
     if _mine(a, token):
         a.pop("claim", None)
+        if a["state"] == UNSURE:
+            step(a, "let_go", time.time())
 
 
 def give_back(st, aid, token=None):
