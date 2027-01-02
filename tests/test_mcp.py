@@ -620,6 +620,12 @@ class Answers(unittest.TestCase):
             self.assertEqual(len(got), 1, "refused ones go nowhere")
         with mock.patch.object(asks, "ask_route", side_effect=asks.i18n.UserError("asg_paste")), mock.patch.object(asks, "_items", return_value=[]):
             self.assertIn("Not sent", self.call("tell_session", {"session": "s2", "text": "x"}))
+        # ASG-22 (#818): a send that may have gone is never "not sent": the caller must not send it again
+        from mycenter import agents
+        with mock.patch.object(asks, "ask_route", side_effect=agents.base.Unsure("codex_unsure")), mock.patch.object(asks, "_items", return_value=[]):
+            said = self.call("tell_session", {"session": "s2", "text": "x"})
+        self.assertFalse(said.startswith("Not sent"), said)
+        self.assertIn("Do not send it again", said)
 
     def test_focus_only_changes_the_caller(self):  # MCP-9
         from mycenter.sessions import focus

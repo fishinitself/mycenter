@@ -221,6 +221,9 @@ def tell_session(me, live, args):
     said = f'[From the session "{name}" ({agents.of(me).label}) through MY CENTER, not from the user] {text}'
     try:
         r = asks.ask_route(asks._items(want), said, want, title=f"From {name}", paste=False)
+    except agents.base.Unsure:  # ASG-22 (#818): it may have gone: never "not sent", which a caller would send again
+        return ("Not known whether it arrived: the send got no answer in time, and it may have gone. Do not send it "
+                "again: the board shows it to the user as unsure, to send again or drop.")
     except i18n.UserError as ex:
         return f"Not sent: {ex}."
     if not r:

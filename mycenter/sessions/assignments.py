@@ -294,6 +294,8 @@ def advance(st, live, now=None, blind=frozenset(), closed=None):
             if (a.get("agent") or "claude") in blind:
                 continue  # AG-10 (#766): its agent did not answer: it may still work; the next answer says
             if a["state"] == WORKING:
+                e = closed and closed(a["sid"])  # ASG-25 (#818): its log keeps the mark it ended with; none: not known
+                a["mark"] = mark_of(e, a.get("prompt_at", since)) if e else None
                 step(a, "gone", now)
                 moved = True
                 continue
@@ -442,9 +444,14 @@ def needs(st, a, now=None):
     return None
 
 
+INTERNAL = ("text", "pk", "claim", "prompt0")  # #818: an assignment's fields the page is never sent
+
+
 def public(a, st=None, now=None):
-    """An assignment as the page has it: without the hash of its text, with what of it needs the user (ASG-7)."""
-    out = {k: v for k, v in a.items() if k != "text"}
+    """An assignment as the page has it: without its text, the hash of it, the move in flight (its claim holds the task
+    moved and its neighbours) or the prompt before it (#818: the board's own bookkeeping); with what of it needs the
+    user (ASG-7)."""
+    out = {k: v for k, v in a.items() if k not in INTERNAL}
     n = needs(st, a, now) if st is not None else None
     if n:  # since when: the queue's wait past STUCK, or when it failed
         out.update(needs=n, needs_at=a["at"] + STUCK if n == "stuck" else a["history"][-1][1])
