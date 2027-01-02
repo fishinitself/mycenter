@@ -217,7 +217,7 @@ class Codex(Agent):
             if status == "idle":
                 ent["pending_tool"] = None  # #290, CX-5: Codex's history keeps no approvals: a call left open is no question
             here = _folder(tty) if tty and named.get(sid) is tty else None  # #857: `codex resume <id> -C B` works in B
-            cwd = here if here and os.path.isabs(here) else t.get("cwd") or ent.get("cwd")
+            cwd = here if here and (tty[2] or os.path.isabs(here)) else t.get("cwd") or ent.get("cwd")  # a relative -C needs the process's folder
             ent.update({"id": sid, "cwd": cwd, "title": t.get("name") or ent.get("title"),
                         "branch": (t.get("gitInfo") or {}).get("branch") or ent.get("branch"), "last_ts": _iso(t.get("updatedAt")) or ent.get("last_ts")})
             out.append({"agent": self.name, "pid": tty[0] if tty else None, "tty": tty[1] if tty else None, "bg": [],
