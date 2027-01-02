@@ -2259,6 +2259,21 @@ try {
     } finally { $("q").value = ""; await searchMatch(); api = a0; RC_OPEN.clear(); RC_STEPS.clear(); renderRecaps([], []); }
     return out.join(); })()`, "lazy recaps");
   if (lazy !== "Old step,1,true,false,true,1") errors.push("the poll carries what the page draws (SPD-6b, #613): " + lazy);
+  // #842: a session the server matched by its text and whose key is exactly the query ranks as exact (2), not 1; the same
+  // query asks the server again once the board has read the sessions anew, and says when what it matched changed
+  const again = await ev(`(async () => {
+    const a0 = api, out = []; let said = ["m1"], n = 0;
+    api = (p, b) => p === "/api/match" ? (n++, Promise.resolve({live: said, recaps: []})) : a0(p, b);
+    try {
+      $("q").value = "abc-44"; await searchMatch("v1");
+      out.push(sessHit({entry: {id: "m1", keys: ["ABC-44"]}, prs: [], waits: []}));
+      out.push(await searchMatch("v1"), n);                  // the same answer: not asked again
+      said = ["m2"]; out.push(await searchMatch("v2"), n);  // a new one: asked, and it changed
+      out.push(sessHit({entry: {id: "m2"}, prs: [], waits: []}), sessHit({entry: {id: "m1"}, prs: [], waits: []}));
+      n = 0; await refresh(); await new Promise(r => setTimeout(r, 50)); out.push(n);  // the board's own poll asks it
+    } catch (x) { out.push("ERR " + x.message); } finally { $("q").value = ""; await searchMatch(); api = a0; }
+    return out.join(); })()`, "search asked again");
+  if (again !== "2,false,1,true,2,1,0,1") errors.push("the search: exact over text, asked again on a new answer (#842): " + again);
   // M-0d (#626): a list's pull request with a task key in its title is a pull request: "Open the PR", and the task
   // as a related link; no row picks its open word itself
   const objs = await ev(`(() => {

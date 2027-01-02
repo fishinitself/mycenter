@@ -7,8 +7,10 @@ found by either of its names."""
 import re
 
 _KEY = re.compile(r"[a-z][a-z0-9]+-\d+")
+# GitHub, Bitbucket, GitLab (group/repo/-/merge_requests/7, repo!7), Gitea (owner/repo/pulls/7); the short name last
 _PR = (re.compile(r"github\.com/[^/\s]+/([^/\s]+)/pull/(\d+)"), re.compile(r"/repos/([^/\s]+)/pull-requests/(\d+)"),
-       re.compile(r"(?:[\w.-]+/)?([\w.-]+)#(\d+)"))
+       re.compile(r"/([^/\s]+)/-/merge_requests/(\d+)"), re.compile(r"/([^/\s]+)/pulls/(\d+)"),
+       re.compile(r"(?:[\w.-]+/)?([\w.-]+)[#!](\d+)"))
 
 
 def exact_of(q):
@@ -19,10 +21,10 @@ def exact_of(q):
     if " " in q:
         return None
     for i, rx in enumerate(_PR):
-        m = rx.fullmatch(q) if i == 2 else rx.search(q)
+        m = rx.fullmatch(q) if i == len(_PR) - 1 else rx.search(q)
         if m:
             repo, n = re.escape(m[1]), m[2]
-            return re.compile(rf"(?<![\w.-]){repo}(?:#|/pull/|/pull-requests/){n}(?!\d)")
+            return re.compile(rf"(?<![\w.-]){repo}(?:#|!|/pull/|/pulls/|/pull-requests/|/-/merge_requests/){n}(?!\d)")
     return None
 
 

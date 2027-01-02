@@ -26,14 +26,16 @@ class Archive(unittest.TestCase):
         def e(i, day, **k):
             return core.Entry(id=i, n_prompts=1, last_ts=f"2026-11-{day:02d}T10:00:00Z", **k)
         es = {"new": e("new", 20, title="later", keys=["ABC-12"]), "old": e("old", 10, title="first", keys=["ABC-1"]),
-              "pr": e("pr", 5, title="the pull request", prs=[pr])}
+              "pr": e("pr", 5, title="the pull request", prs=[pr]), "tied": e("tied", 3, title="no key in its text")}
         counted = {}
-        with mock.patch.dict(base.INDEX.entries, es, clear=True), mock.patch.object(views.actions, "load_state", return_value={}), \
+        st = {"tasks": {"ABC-44": ["tied"]}}  # #842: linked by hand, named nowhere in its text
+        with mock.patch.dict(base.INDEX.entries, es, clear=True), mock.patch.object(views.actions, "load_state", return_value=st), \
              mock.patch.object(views, "_prs_by_url", return_value={}):
             return [r["id"] for r in views.archive(q, set(), counted=counted, **kw)], counted["total"]
 
     def test_exact_first(self):
-        self.assertEqual(self.ask(""), (["new", "old", "pr"], 3))
+        self.assertEqual(self.ask(""), (["new", "old", "pr", "tied"], 4))
+        self.assertEqual(self.ask("abc-44"), (["tied"], 1), "#842: a task linked by hand finds it")
         self.assertEqual(self.ask("abc-1"), (["old", "new"], 2))  # the older one is exactly it
         for q in ("web#12", "o/web#12", "https://github.com/o/web/pull/12/files"):
             self.assertEqual(self.ask(q), (["pr"], 1))
@@ -41,8 +43,8 @@ class Archive(unittest.TestCase):
 
     def test_count_only(self):
         with mock.patch.object(core.Entry, "to_dict", side_effect=AssertionError("a card built for a folded archive")):
-            self.assertEqual(self.ask("", limit=0), ([], 3))
-        self.assertEqual(self.ask("", limit=1, offset=1), (["old"], 3))
+            self.assertEqual(self.ask("", limit=0), ([], 4))
+        self.assertEqual(self.ask("", limit=1, offset=1), (["old"], 4))
 
 
 if __name__ == "__main__":

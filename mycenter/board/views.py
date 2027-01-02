@@ -266,11 +266,12 @@ def archive(q, live_ids, limit=100, live=None, offset=0, counted=None):
     with base.INDEX.lock:
         entries = list(base.INDEX.entries.values())
     st = actions.load_state()
-    notes, titles = st.get("notes", {}), st.get("titles", {})
+    notes, titles, linked = st.get("notes", {}), st.get("titles", {}), base.linked_keys(st)
     for e in entries:
         if e.id in live_ids or not e.n_prompts:
             continue
-        names = " ".join(filter(None, [titles.get(e.id), e.title, e.ai_title, e.branch, *e.keys, *e.prs, *e.pr_links]))
+        # #842: a task linked by hand is one of its names, as the history's search has it
+        names = " ".join(filter(None, [titles.get(e.id), e.title, e.ai_title, e.branch, *e.keys, *linked.get(e.id, []), *e.prs, *e.pr_links]))
         how = find.hit(q, names, " ".join(filter(None, [e.first_prompt, e.away, e.cwd, *(n["text"] for n in notes.get(e.id, [])), e.search])))
         if how:
             found.append((how, e.last_ts or "", e))
@@ -293,7 +294,7 @@ def archive(q, live_ids, limit=100, live=None, offset=0, counted=None):
         rows.append(d)
     if not rows:
         return rows
-    linked, hidden, by_url = base.linked_keys(st), st.get("hidden_refs", {}), _prs_by_url()
+    hidden, by_url = st.get("hidden_refs", {}), _prs_by_url()
     for d in rows:
         sid, mine = d["id"], linked.get(d["id"], [])
         own = fit.own_sessions(sid, list(dict.fromkeys(mine + (d.get("keys") or []))), st, live or [], base.INDEX)
