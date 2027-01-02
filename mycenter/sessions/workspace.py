@@ -279,16 +279,32 @@ def restore_worktree(clone, path, branch=None):
     return {"on": base}
 
 
+def expected_branch(key, branch=None, host=None, ws=None):
+    """#849: the branch a task works on: the one asked for, else the settings' template for its host made with its key
+    (branch.github / branch.bitbucket), else none (a detached worktree)."""
+    if branch:
+        return branch
+    tmpl = ((ws if ws is not None else settings()).get("branch") or {}).get("github" if host == "gh" else "bitbucket")
+    return tmpl.format(key=key) if tmpl and key else None
+
+
+def reuse(clone, path, key, branch=None, host=None):
+    """#849: an existing folder a task would run in, checked as ensure_worktree checks one: this clone's, on the branch
+    the task works on (the template's when none is asked for); else the user is told and nothing is switched."""
+    return _own(clone, os.path.expanduser(path), expected_branch(key, branch, host))
+
+
 def ensure_worktree(clone, path, key, branch=None, host=None):
     """Create (or reuse) the task's worktree. Returns the directory to run the session in."""
     ws = settings()
     path = os.path.expanduser(path)
+    want = expected_branch(key, branch, host, ws)  # #849: the template's branch is known before a reuse is checked
     if os.path.isdir(path):  # already there: reused only if it is this clone's, on this branch (#824)
-        return _own(clone, path, branch)
-    if branch:
-        taken = _worktrees(clone).get(branch)
+        return _own(clone, path, want)
+    if want:
+        taken = _worktrees(clone).get(want)
         if taken and os.path.isdir(taken):
-            return _own(clone, taken, branch)  # the branch is checked out somewhere: work there (SPD-5: no fetch for it)
+            return _own(clone, taken, want)  # the branch is checked out somewhere: work there (SPD-5: no fetch for it)
         if taken:  # #824: a vanished worktree's record holds the branch: let it go, then make it here
             _git(clone, "worktree", "prune")
     if ws.get("fetch", True):

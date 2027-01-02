@@ -430,6 +430,7 @@ S-5. In my project the board changes nothing: no worktree, no branch, no checkou
 S-6. Everything new is made only in a place: worktrees of the user's repositories (on a branch named after the task's key, or detached), clones, files.
 
 - A place may hold several repositories, so a piece of work over several repositories has one place.
+- A folder already there is reused only when it is this clone's and on the task's branch (the one asked for, else the template's), a folder that is itself a repository too; else the user is told and nothing is switched (#849).
 
 S-7. The model and the effort come from the settings (`new_session`), unless the group of the task sets its own; the user can change them before the session starts.
 
@@ -456,6 +457,7 @@ S-13. Housekeeping: a place nobody has worked in for a week (no session in it, n
 - Each removal is kept in the board's history.
 - Closing a session never removes its place: the power switch closes every session, and a closed session is often resumed.
 - While an agent does not answer, housekeeping removes no place and says why; who works where is read again just before each removal (#847).
+- A folder the board found under the task's name, not made by it, is never removed by housekeeping (#849).
 
 S-10a. **What became of a queued task is said, never guessed** (#609, #693).
 

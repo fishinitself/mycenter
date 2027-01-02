@@ -57,9 +57,11 @@ def is_legacy(place):
     return os.path.exists(os.path.join(place, ".git"))
 
 
-def _register(path, key=None, repo=None):
+def _register(path, key=None, repo=None, adopted=False):
     def upd(st):
         p = st.setdefault("places", {}).setdefault(path, {"name": os.path.basename(path), "key": key, "created": time.time(), "repos": []})
+        if adopted and "adopted" not in p:
+            p["adopted"] = True  # #849: a folder found by its name, not made by the board: housekeeping never removes it
         if key and not p.get("key"):
             p["key"] = key
         if repo and repo not in p["repos"]:
@@ -71,21 +73,22 @@ def make(key=None, name=None):
     """The place for a piece of work: the task's own when it has one (found again for every session of the task), else
     a new folder; it is registered either way."""
     path = for_key(key) if key else None
+    adopted = bool(path) and path not in registry()  # #849: there before, under the task's name: not the board's own
     if not path:
         path = base = os.path.join(root(), name_for(key, name))
         n = 2
         while os.path.exists(path):  # a name taken by another piece of work
             path, n = f"{base}-{n}", n + 1
         os.makedirs(path)
-    _register(path, key)
+    _register(path, key, adopted=adopted)
     return path
 
 
 def add_repo(place, clone, key=None, branch=None, host=None):
     """A worktree of the user's repository in the place (S-6): <place>/<repo>, on the task's branch or detached.
     Returns the directory the session works in. A place that is itself a worktree holds only that one."""
-    if is_legacy(place):
-        return place
+    if is_legacy(place):  # #849: it is the repository: this clone's, on the task's branch, or the user is told
+        return workspace.reuse(clone, place, key or os.path.basename(place), branch, host)
     path = workspace.ensure_worktree(clone, os.path.join(place, os.path.basename(clone.rstrip("/"))), key or os.path.basename(place), branch, host)
     _register(place, key, clone)
     return path
@@ -207,7 +210,7 @@ def idle(days, live_cwds, sessions_last, now=None, blind=()):
         if not os.path.isdir(path):  # removed by hand: forget it
             actions.update_state(lambda st, path=path: (st.get("places") or {}).pop(path, None))
             continue
-        if live_in(path, live_cwds):
+        if live_in(path, live_cwds) or p.get("adopted"):  # #849: a folder the board found, not made, is never removed
             continue
         used = max([t for c, t in sessions_last.items() if t and live_in(path, [c])] + [p.get("created") or 0])
         if used >= edge:
