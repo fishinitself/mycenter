@@ -124,8 +124,11 @@ def day(intervals, prompts, a, b, now=None):
                 wait += e - s
                 waits.append((s, e))
                 _spread(buckets, a, s, e, 1)
-            if not i.get("open") and w0 <= i["end"] <= w1 and i["end"] - i["start"] < RESP_MAX:  # an open one has no response yet
-                resp.append(i["end"] - i["start"])
+            # #836: a response is a whole wait, once: counted by its last piece (a task link or the period's start may
+            # have cut it), at its own length; an open one has none yet
+            w_start, w_end = i.get("whole") or (i["start"], i["end"])
+            if not i.get("open") and i["end"] == w_end and w0 <= w_end <= w1 and w_end - w_start < RESP_MAX:
+                resp.append(w_end - w_start)
     if not agent and not ps:
         return None
     for s, e in me:

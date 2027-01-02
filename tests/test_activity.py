@@ -184,6 +184,14 @@ class Activity(unittest.TestCase):
         self.assertEqual([i["tasks"] for i in self.store.intervals(sid="a:agent-x") if i["kind"] == "work"], [["ABC-1"], ["ABC-2"]])
         self.assertEqual(self.store.events(sid="a:agent-x")[0]["tasks"], ["ABC-1"])
 
+    def test_a_span_keeps_its_whole_bounds(self):
+        """#836: a wait a task link cuts, or a range clips, keeps its own bounds in "whole"."""
+        self.write(self.a, (1, user()), (2, assistant("Proceed?")), (40, user()), (50, assistant()))
+        self.store.record_links([("a", 0, ["ABC-1"]), ("a", 10, ["ABC-2"])])
+        self.sync()
+        human = [(i["start"], i["end"], i["whole"]) for i in self.store.intervals(start=5, end=100) if i["kind"] == "human"]
+        self.assertEqual(human, [(5, 10, (2, 40)), (10, 40, (2, 40))])
+
     def test_a_copy_is_chosen_before_the_range(self):
         """#832, ACT-14: a session's log in two places (sessions and archived_sessions): the one copy an unbounded read
         takes is the one a range reads too, never the other copy's old records."""

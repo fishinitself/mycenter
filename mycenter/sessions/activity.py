@@ -346,8 +346,8 @@ class Store(history.LogStore):
             cuts = [t for t, _ in history_rows if left < t < right]
             for a, b in zip([left, *cuts], [*cuts, right]):
                 tasks = assigned(history_rows, a)
-                if not task or task in tasks:
-                    out.append(dict(base, kind=kind, start=a, end=b, tasks=tasks, complete=True))
+                if not task or task in tasks:  # #836: "whole": the span's own bounds, before a link or the range cut it
+                    out.append(dict(base, kind=kind, start=a, end=b, tasks=tasks, complete=True, whole=(at, stop)))
         return sorted(out, key=lambda i: i["start"] if i["start"] is not None else float("inf"))
 
 

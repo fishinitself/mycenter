@@ -2277,6 +2277,7 @@ SUM-2. **How I worked.**
 - The strip shows 8:00–23:00, wider when there was work earlier or later.
 - Its height is a number of agents, on one scale for the whole page (whole agents, at least 2), labelled on the left: each agent up to 4 on a day, two marks on a week's strips; the legend says what the height is.
 - A strip's slot is the local clock's: every day is 24 hours of it, the day the clocks change too; the page says the clock's time (#834).
+- A response is a whole wait, once: a task link or the period's start that cuts it changes neither its count nor its length; it counts in the day it ended (#836).
 
 SUM-3. **Which tasks.**
 
