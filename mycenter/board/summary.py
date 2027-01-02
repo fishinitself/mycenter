@@ -80,6 +80,9 @@ def view(bounds, cut=None, with_tasks=True):
     with closing(activity.Store(path)) as store:
         raw = store.intervals(start=a, end=b)
         prompts = [e["at"] for e in store.events(start=a, end=b) if e["kind"] == "started" and ":" not in str(e.get("sid", ""))]  # mine; a subagent's task is not
+        # #859: my answer to a session's question (its question tool, a plan) is mine as a prompt is: my time, my workday
+        prompts += [i["end"] for i in raw if i.get("by") == "answer" and i["end"] == i["whole"][1] and a <= i["end"] < b
+                    and ":" not in str(i.get("sid", ""))]
         prs = store.prs(a, b)
     now = time.time()
     names = {s["entry"].get("id"): s.get("name") for s in agents.live_sessions(base.INDEX)}

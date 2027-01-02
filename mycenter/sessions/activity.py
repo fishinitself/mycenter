@@ -330,7 +330,7 @@ class Store(history.LogStore):
         """Pair boundaries in source order before clipping or filtering by task."""
         links, rows = self._read(sid, start, end)
         out = []
-        for event, stop, kind in spans(rows):
+        for event, stop, kind, wait in spans(rows):
             at = event["at"]
             history_rows = _history(links, event["sid"])
             base = {k: event[k] for k in ("agent", "sid", "path", "offset")}
@@ -347,7 +347,8 @@ class Store(history.LogStore):
             for a, b in zip([left, *cuts], [*cuts, right]):
                 tasks = assigned(history_rows, a)
                 if not task or task in tasks:  # #836: "whole": the span's own bounds, before a link or the range cut it
-                    out.append(dict(base, kind=kind, start=a, end=b, tasks=tasks, complete=True, whole=(at, stop)))
+                    out.append(dict(base, kind=kind, start=a, end=b, tasks=tasks, complete=True,
+                                    whole=wait["whole"] if wait else (at, stop), **({"by": wait["by"]} if wait else {})))
         return sorted(out, key=lambda i: i["start"] if i["start"] is not None else float("inf"))
 
 
@@ -372,14 +373,32 @@ def in_range(at, start, end):
 
 
 def spans(rows):
-    """Never infer work between two starts, across damaged records or beyond the last event."""
+    """Never infer work between two starts, across damaged records or beyond the last event. -> [(event, stop, kind,
+    wait)]. #859: wait is a wait for me's own: {"whole": (its start, its end), "by"}, the same for each of its pieces
+    (another call's result cuts it, the wait goes on); "by" is what ended it: "prompt" (my prompt), "answer" (my
+    answer to its question: the question call's result), "agent" (the agent went on by itself), None (not known: the
+    log broke or ended)."""
+    out, held = [], []
     previous = None
     pending = {}
     kind = None
+
+    def close(by, stop=None):
+        if held:
+            whole = (held[0][0]["at"], stop if stop is not None else held[-1][1])
+            out.extend((e, t, "human", {"whole": whole, "by": by}) for e, t in held)
+            held.clear()
+
+    def emit(event, stop, k):
+        if k == "human" and stop is not None:
+            held.append((event, stop))
+        else:
+            close(None)
+            out.append((event, stop, k, None))
     for row in rows:
         new, call = row["kind"], row["call"]
         if previous is not None and previous["path"] != row["path"]:  # a log's end, as at the very end below
-            yield previous, None, "gap:" + (kind or "")
+            emit(previous, None, "gap:" + (kind or ""))
             previous = None
             pending.clear()
         if previous is not None:
@@ -387,15 +406,16 @@ def spans(rows):
                       (new == "started" and kind not in ("human", "external", "others")) or
                       (new == "result" and call not in pending))
             if broken:
-                yield previous, None, "gap"
+                emit(previous, None, "gap")
                 pending.clear()
             else:
-                yield previous, row["at"], kind
+                emit(previous, row["at"], kind)
         elif new not in ("started", "gap"):
-            yield row, None, "gap"
+            emit(row, None, "gap")
         if new == "gap" and previous is None:
-            yield row, None, "gap"
+            emit(row, None, "gap")
         if new in ("completed", "interrupted", "gap"):
+            close("agent" if new == "completed" else None, row["at"])
             previous = None
             pending.clear()
             continue
@@ -409,6 +429,10 @@ def spans(rows):
             kind = "human" if "human" in pending.values() else "tool" if "tool" in pending.values() else "delegate"
         else:
             kind = new if new in ("human", "external", "others") else "work"
+        if kind != "human" or new == "started":  # the wait for me ended here; a result that ends it is its question's
+            close("prompt" if new == "started" else "answer" if new == "result" else "agent", row["at"])
         previous = row
     if previous is not None:  # the end: still open; "gap:human" keeps what it is open as (SUM-1, a wait for me now)
-        yield previous, None, "gap:" + (kind or "")
+        emit(previous, None, "gap:" + (kind or ""))
+    close(None)
+    return out

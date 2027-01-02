@@ -2211,6 +2211,7 @@ ACT-2. **Evidence**.
 - Completion and interruption end work.
 - An unmatched boundary, a corrupt record or a second start with no intervening end leaves a gap.
 - Never add the age of an open interval to work time.
+- A human wait is one however other calls' results cut it (a question asked with a tool call beside it): each piece keeps the wait's own bounds and what ended it: my prompt, my answer to its question (the question call's result), the agent going on by itself, or not known (the log broke or ended) (#859).
 
 ACT-2a. **Subagents** (#667).
 
@@ -2267,6 +2268,7 @@ SUM-1. **Numbers.**
 - On today, a live session's wait for me still open counts up to now and stretches my workday to now: what waits for me right now is in it, not only what I have answered (the user's choice); it has no response time yet, and other days never count an open one.
 - The *wait share*: those waits over agent time plus waits, both inside my workdays, so days with more or fewer agents compare; the wall time when at least one agent waited is its tip.
 - *Response*: the median of the human waits that ended in my workday, under 4 hours; over a week, the median of all of them, never a median of the days' medians (#794).
+- A response is a wait I ended, once: by my prompt or my answer to its question; a wait the agent left by itself is none, and my answer counts as a prompt of mine (my time, my workday) (#859).
 - A day with agent work or a prompt of mine is shown, a day of agents alone too.
 - A live session's wait for the user open since before the period counts in it, in a day as in a week (#832).
 
