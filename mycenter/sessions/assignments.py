@@ -144,9 +144,14 @@ def queued(st, sid):
     return [x["text"] for x in normalize(st).get("pending", {}).get(sid, [])]
 
 
-def take_queue(st, sid):
-    """ASG-16 (inside update_state): a session's whole queue taken off it, as its entries."""
-    return normalize(st).get("pending", {}).pop(sid, None) or []
+def take_queue(st, sid, leave=None):
+    """ASG-16 (inside update_state): a session's whole queue taken off it, as its entries; leave(entry): those it names
+    stay queued, in sight (#820: what the taker cannot run is never dropped)."""
+    every = normalize(st).get("pending", {}).pop(sid, None) or []
+    kept = [x for x in every if leave and leave(x)]
+    if kept:
+        st["pending"][sid] = kept
+    return [x for x in every if not (leave and leave(x))]
 
 
 def entry_of(st, a):

@@ -30,5 +30,18 @@ class PowerOn(unittest.TestCase):
         self.assertNotIn("power_on", actions.load_state())
 
 
+    def test_one_not_read_yet_is_said(self):
+        """ARCH-22 (#820): a session of the power-off the board has not read yet is not left out in silence: it is in
+        the outcomes, failed, with why, for its Retry."""
+        e = core.Entry(id="a", path="/x/a.jsonl", title="Alpha", cwd="/w/a")
+        actions.update_state(lambda st: st.__setitem__("power_off", {"ts": 1, "sessions": ["a", "new1"], "closing": []}))
+        with mock.patch.dict(base.INDEX.entries, {"a": e}, clear=True), mock.patch.object(core, "live_sessions", return_value=[]), \
+                mock.patch.object(power.threading, "Thread"):
+            power.power_on()
+        got = {x["sid"]: (x["state"], x.get("why")) for x in actions.load_state()["power_on"]["items"]}
+        self.assertEqual(got, {"a": ("waiting", None), "new1": ("failed", "unknown")})
+        power.power_on_seen({})
+
+
 if __name__ == "__main__":
     unittest.main()

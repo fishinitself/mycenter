@@ -98,6 +98,9 @@ def power_on():
     titles = actions.load_state().get("titles", {})
     items = [{"sid": sid, "name": titles.get(sid) or base.INDEX.entries[sid].title or base.INDEX.entries[sid].ai_title or sid[:8],
               "state": "waiting"} for sid in todo]
+    # ARCH-22 (#820): one the board has not read yet is not left out in silence: failed, with why, and Retry opens it
+    items += [{"sid": sid, "name": titles.get(sid) or sid[:8], "state": "failed", "why": "unknown"}
+              for sid in po["sessions"] if sid not in live and not base.INDEX.entries.get(sid)]
 
     def put(st):
         st.pop("power_off", None)
