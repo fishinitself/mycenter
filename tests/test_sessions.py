@@ -1766,6 +1766,19 @@ class Assignments(unittest.TestCase):
             self.assertEqual(asks.queue_for_app("p", "Do")["result"], "queued_app")
         self.assertEqual([(len(w.get("assignments", [])), Q(w, "p")) for w in writes], [(1, ["Do"])])
 
+    def test_a_command_never_goes_to_an_app_queue(self):
+        """#820: a slash command to a busy Claude app session is not queued for its Stop hook (which cannot run it, and
+        dropped it): the page copies it; one queued before stays in its queue, in sight, never dropped."""
+        from mycenter.board import asks
+        self.fresh()
+        lv = {"status": "busy", "entry": {"id": "p"}}
+        with mock.patch.object(asks.base, "find_live", return_value=lv), mock.patch.dict(asks._stop_hook, {"p": time.time()}):
+            self.assertIsNone(asks.queue_for_app("p", "/compact"))
+            self.assertIsNone(Q(actions.load_state(), "p"))
+            actions.update_state(lambda st: actions.enqueue(st, "p", ["/compact", "Do"]))
+            self.assertEqual(asks.take_for_app("p"), ["Do"])
+        self.assertEqual(Q(actions.load_state(), "p"), ["/compact"])
+
     def hand(self, sid, text):
         from mycenter.board import asks
         with mock.patch.object(asks.actions, "focus"), mock.patch.object(asks.base, "find_live", return_value=None):

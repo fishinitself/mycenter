@@ -556,6 +556,8 @@ def queue_for_app(sid, text, row=None, meta=None):
     ends. Else None: the page copies the text for the user to paste (an idle session would get it only after the user's
     next message)."""
     lv = base.find_live(sid)
+    if assignments.is_cmd(text):  # #820: a Stop hook cannot run a slash command: the page copies it, never a queue that drops it
+        return None
     if lv and not lv.get("tty") and lv.get("status") in ("busy", "waiting") and sid in _stop_hook:
         return _assigned({"result": "queued_app", "sid": sid}, text, row, meta=meta, enqueue=True)  # ASG-1, ASG-15: one write
     return None
@@ -570,7 +572,8 @@ def take_for_app(sid):
         return []
 
     def take(st):
-        q = [x for x in assignments.take_queue(st, sid) if not assignments.is_cmd(x["text"])]  # no slash commands this way
+        # no slash commands this way; #820: one queued before they were refused stays queued, in sight, never dropped
+        q = assignments.take_queue(st, sid, leave=lambda x: assignments.is_cmd(x["text"]))
         assignments.settle(st, sid, q, "taken")  # ASG-4
         return [x["text"] for x in q]
     return actions.update_state(take)

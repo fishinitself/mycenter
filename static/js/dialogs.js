@@ -294,7 +294,7 @@ function powerOutcome(pon) {
   const failed = by("failed"), waiting = by("waiting").length;
   return [el("span", {class: "pb-what", text: t("powerOnBar", by("opened").length, its.length)}),
     waiting ? el("span", {class: "pb-closing", text: t("powerOnWaiting", waiting)}) : null,
-    ...failed.map(x => el("span", {class: "pb-fail"}, el("b", {text: x.name}), " " + (x.why === "gone" ? t("powerOnGone") : x.why === "app" ? t("powerOnApp") : x.why ? t("powerOnErr", x.why) : t("powerOnFailed")) + " ",
+    ...failed.map(x => el("span", {class: "pb-fail"}, el("b", {text: x.name}), " " + (x.why === "gone" ? t("powerOnGone") : x.why === "app" ? t("powerOnApp") : x.why === "unknown" ? t("powerOnUnknown") : x.why ? t("powerOnErr", x.why) : t("powerOnFailed")) + " ",
       el("button", {class: "mini-btn", text: t("powerOnRetry"), onclick: () => openSession({sid: x.sid, live: false, name: x.name})}))),
     el("span", {class: "pb-btns"}, waiting ? null : el("button", {text: t("powerOnOk"), onclick: () => api("/api/power_on_seen", {}).then(() => refresh()).catch(x => toast(x.message))}))].filter(Boolean);
 }

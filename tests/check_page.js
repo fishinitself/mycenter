@@ -777,7 +777,7 @@ if (unknown.length) { console.error("Settings fields with no entry in mycenter/s
     // PR-10: after "Then: " in a pull request's reasons
     "r_waiting_then",
     // S-19: after a session's name in the switch-on bar
-    "powerOnWaiting", "powerOnGone", "powerOnApp", "powerOnErr", "powerOnFailed",
+    "powerOnWaiting", "powerOnGone", "powerOnApp", "powerOnUnknown", "powerOnErr", "powerOnFailed",
     // RAD-19: after a source's name in the ↻'s tip
   "plFiles", "plError", "wsExNoBranch",
   "ago", "appNeeds", "builds", "byDefault", "calAnswer", "calNow", "calOrg", "ccCtxCheck", "ccCtxErr", "ccCtxField",
