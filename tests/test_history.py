@@ -61,6 +61,35 @@ class History(unittest.TestCase):
         if os.name != "nt":
             self.assertEqual((self.root / "dialogue.db").stat().st_mode & 0o077, 0)
 
+    def test_a_log_rewritten_with_the_same_tail_is_read_anew(self):
+        """#844: a log rewritten in place, its first record changed to one of the same length, its old last bytes the
+        same, and grown: its old text is gone and the new one found; a print saved before #844 (the tail's alone) still
+        takes an append as one."""
+        tail = claude("the same last words of it, " + "long enough to fill the 128 bytes the tail print reads " * 2)
+        self.write(self.a, claude("alpha first request"), tail)
+        self.sync()
+        self.assertTrue(self.db.matches("alpha"))
+        self.write(self.a, claude("bravo first request"), tail, claude("one more"), mode="w")
+        self.sync()
+        self.assertFalse(self.db.matches("alpha"))
+        self.assertTrue(self.db.matches("bravo"))
+        with self.a.open("rb") as f:
+            now = history.boundary(f, 200)
+        self.assertEqual(len(now), 64)
+        self.assertTrue(history.same_boundary(now[32:], now), "a tail-only print of before")
+        self.assertFalse(history.same_boundary(now[:32], now))
+        self.assertFalse(history.same_boundary(b"", now))
+
+    def test_a_prompt_that_starts_with_a_tag_is_a_prompt(self):
+        """#844: my prompt that opens with a tag of its own is indexed; the blocks Codex adds are not."""
+        self.write(self.b, {"type": "session_meta", "payload": {"id": "cx"}},
+                   codex("<project>mycenter</project> fix the flaky build", "user"),
+                   codex("<user_shell_command>ls secretword</user_shell_command>", "user"),
+                   codex("<turn_aborted>secretword", "user"), codex("# AGENTS.md instructions for secretword", "user"))
+        self.sync()
+        self.assertEqual(len(self.db.matches("flaky", role="me")), 1)
+        self.assertFalse(self.db.matches("secretword"))
+
     def test_roles_and_exclusions(self):
         self.write(self.a, claude("hello"), dict(claude("hidden"), isSidechain=True),
                    {"type": "assistant", "message": {"content": [{"type": "thinking", "text": "hidden"}]}},

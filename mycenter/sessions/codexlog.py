@@ -88,9 +88,20 @@ def instructed_before(path, offset):
     return False
 
 
+# #844: the blocks Codex itself puts in a user message (its context, a shell command's output, an aborted turn); a
+# prompt of mine that starts with a tag of its own (<project>, <task>) is a prompt
+_SERVICE = re.compile(r"(?:<(?:environment_context|user_instructions|permissions instructions|INSTRUCTIONS|turn_aborted|"
+                      r"user_shell_command|send_user_message_question_reply)[\s>]|# AGENTS\.md instructions)")
+
+
+def is_service(text):
+    """#844: the text is a block Codex added, not words of mine."""
+    return bool(_SERVICE.match(text or ""))
+
+
 def user_text(payload):
     text = _text(payload.get("content"), "input_text")
-    return "" if text.startswith(("<", "# AGENTS.md instructions")) else text
+    return "" if is_service(text) else text
 
 
 def earlier_subject(path, offset):
