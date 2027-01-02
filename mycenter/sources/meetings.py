@@ -126,6 +126,22 @@ def _ical(conf, a, b, join_rx, key_rx):
     return events
 
 
+def _same(a, b):
+    """#828: one meeting in two calendars (Exchange and an iCal of it): the same subject and start, and no organizer or
+    join link that tells them apart (two Syncs at ten with other organizers or links are two)."""
+    differ = lambda k: bool(a.get(k)) and bool(b.get(k)) and a[k] != b[k]
+    return (a["subject"].strip().lower(), a["start"]) == (b["subject"].strip().lower(), b["start"]) and not differ("organizer") and not differ("join")
+
+
+def merged(by_src):
+    """The meetings of all calendars, each once: one calendar's are all its own (never merged with each other), another
+    calendar's copy of one of them is dropped (#828)."""
+    events = []
+    for evs in by_src.values():  # checked against the calendars before it only: it is added after the check
+        events += [ev for ev in evs if not any(_same(ev, x) for x in events)]
+    return sorted(events, key=lambda e: e["start"])
+
+
 def poll():
     rl = rules() or {}
     a, b = ical.window()
@@ -151,14 +167,7 @@ def poll():
     if line != _said["line"]:  # what each calendar gave, in the log when it changes (a meeting missing can be traced)
         _said["line"] = line
         print(time.strftime("%H:%M:%S"), line, file=sys.stderr, flush=True)
-    events, seen = [], set()
-    for evs in by_src.values():
-        for ev in evs:
-            k = (ev["subject"].strip().lower(), ev["start"])
-            if k not in seen:
-                seen.add(k)
-                events.append(ev)
-    events.sort(key=lambda e: e["start"])
+    events = merged(by_src)
     with _lock:
         _state.update(events=events, by_src=by_src, ts=time.time(), errors=errors)
 
@@ -175,7 +184,7 @@ def snapshot():
     on = enabled()
     with _lock:  # switched off: no meetings at once, not at the next poll
         return {"events": list(_state["events"]) if on else [], "ts": _state["ts"], "errors": list(_state["errors"]) if on else [], "enabled": on,
-                "workday": wd, "remind": int(rl.get("remind_minutes", 10))}
+                "workday": wd, "remind": int(10 if rl.get("remind_minutes") is None else rl["remind_minutes"])}
 
 
 attention.register("calendar", lambda e: {"where": "", "who": e.get("organizer"), "key": " ".join(e.get("keys") or []),

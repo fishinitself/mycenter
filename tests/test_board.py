@@ -624,6 +624,72 @@ class Later(unittest.TestCase):
             self.assertEqual(st["later"], {})
 
 
+class Marks(unittest.TestCase):
+    """#828: what the user marks is kept as exactly as it is compared."""
+
+    def test_a_long_id_is_seen_and_put_off(self):
+        """An item's id and signature are kept whole (a deep Jenkins job's is long), so Seen and Later hold for it;
+        past MARK_MAX they are refused, not cut."""
+        from unittest import mock
+        from mycenter.board import radar, sessionops
+        from mycenter.settings import i18n
+        ref, sig = "f:builds:" + "folder/" * 80 + "job", "s" * 300
+        st = {}
+        with mock.patch.object(sessionops.actions, "update_state", lambda f: f(st)):
+            sessionops.dismiss({"id": ref, "sig": sig})
+            sessionops.later({"id": ref, "sig": sig, "until": time.time() + 60})
+            with self.assertRaises(i18n.UserError):
+                sessionops.dismiss({"id": "x" * (sessionops.MARK_MAX + 1)})
+        self.assertTrue(radar.is_seen({"ref": ref, "sig": sig}, st["dismissed"]))
+        self.assertTrue(radar.is_later({"ref": ref, "sig": sig}, st["later"], time.time()))
+        self.assertFalse(radar.is_seen({"ref": ref, "sig": sig + "2"}, st["dismissed"]), "changed: not seen")
+
+    def test_a_snooze_set_after_the_words_in_the_same_second_holds(self):
+        """A snooze set at .800 after words at .700 of the same second holds: its time is kept to the millisecond."""
+        from unittest import mock
+        from mycenter.board import radar, sessionops, views
+        st, t = {}, 1767261600.8  # 2026-01-01T10:00:00.800Z
+        with mock.patch.object(sessionops.actions, "update_state", lambda f: f(st)), mock.patch.object(sessionops.time, "time", return_value=t):
+            sessionops.snooze({"sid": "s", "until": t + 3600})
+        sz = st["snooze"]["s"]
+        self.assertEqual(sz["set_iso"], "2026-01-01T10:00:00.800Z")
+        self.assertTrue(views.snoozed(sz, {"last_text_ts": "2026-01-01T10:00:00.700Z"}, t + 1))
+        self.assertFalse(views.snoozed(sz, {"last_text_ts": "2026-01-01T10:00:00.900Z"}, t + 1), "words after it end it")
+        recaps = mock.Mock(**{"asks_me_since.return_value": t - 0.1, "in_work.return_value": True})
+        self.assertFalse(radar.work_of(recaps, st["snooze"], t + 1)("s"), "snoozed: out of Your turn")
+        recaps.asks_me_since.return_value = t + 0.1
+        self.assertTrue(radar.work_of(recaps, st["snooze"], t + 1)("s"), "a recap after it ends it")
+
+    def test_two_meetings_at_one_time_are_two(self):
+        """#828: two Syncs at ten in one calendar are two; another calendar's copy of one is dropped, unless its
+        organizer or join link tells it apart."""
+        from mycenter.sources import meetings
+        ev = lambda i, org, join: {"id": i, "subject": "Sync", "start": "2026-01-01T10:00:00Z", "organizer": org, "join": join}
+        a, b = ev("1", "Ann", "https://meet/a"), ev("2", "Bob", "https://meet/b")
+        self.assertEqual([x["id"] for x in meetings.merged({"ex": [a, b]})], ["1", "2"])
+        self.assertEqual([x["id"] for x in meetings.merged({"ex": [a, b], "ical": [ev("3", "Ann", "https://meet/a"), ev("4", "", "")]})],
+                         ["1", "2"], "copies: dropped (one with nothing to tell it apart too)")
+        self.assertEqual([x["id"] for x in meetings.merged({"ex": [a], "ical": [ev("5", "Cat", "https://meet/c")]})], ["1", "5"])
+        self.assertEqual([x["id"] for x in meetings.merged({"ex": [a], "ical": [ev("7", "Ann", "https://meet/z")]})], ["1", "7"], "another link")
+        self.assertEqual([x["id"] for x in meetings.merged({"ex": [ev("8", "", ""), ev("9", "", "")]})], ["8", "9"], "one calendar's own")
+        self.assertEqual([x["id"] for x in meetings.merged({"ex": [a], "ical": [{**a, "id": "6", "subject": " sync "}]})], ["1"])
+
+    def test_a_reminder_of_zero_is_at_the_start(self):
+        """calendar.remind_minutes 0: a meeting comes at its start, not ten minutes before; none: ten."""
+        from mycenter.board import radar
+        iso = lambda x: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(x))
+        now = time.time()
+        ev = {"start": iso(now + 300), "end": iso(now + 3600)}
+        self.assertEqual(radar.meetings({"enabled": True, "remind": 0, "events": [ev]}, now), [])
+        self.assertEqual(len(radar.meetings({"enabled": True, "remind": None, "events": [ev]}, now)), 1)
+        self.assertEqual(len(radar.meetings({"enabled": True, "remind": 0, "events": [ev]}, now + 300)), 1)
+        from unittest import mock
+        from mycenter.sources import meetings
+        for rl, want in (({"remind_minutes": 0}, 0), ({"remind_minutes": None}, 10), ({}, 10), ({"remind_minutes": 5}, 5)):
+            with mock.patch.object(meetings, "rules", return_value=rl), mock.patch.object(meetings, "enabled", return_value=True):
+                self.assertEqual(meetings.snapshot()["remind"], want, rl)
+
+
 class ConfigureModel(unittest.TestCase):
     """CFG-11: the configure session runs on configure_model; an empty value leaves the default model."""
 
