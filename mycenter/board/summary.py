@@ -48,13 +48,19 @@ def ses_key(e, linked, name=None):
     return lead[1] if lead and lead[1] in own else (own[0] if own else None)
 
 
-def _done(sid, a, b):
-    """SUM-3: the session's last recap written inside the range: what it did then, not what it does now."""
+def _done(sid, a, b, task, ends):
+    """SUM-3: the session's last recap of the task in the range: what it did then, not what it does now. #834: a recap
+    tells of the task whose work in the session stopped last before it (summary.owner), never of another; one told again
+    later (REC-4 keeps one entry, its first time in "since") still holds the day it was first told."""
     with recaps._lock:
         recaps._load()
-        for x in reversed(recaps._feed):
-            if x.get("sid") == sid and a <= (x.get("at") or 0) < b:
-                return x.get("done") or None, x.get("task") or None
+        feed = list(recaps._feed)
+    for x in reversed(feed):
+        at, since = x.get("at") or 0, x.get("since") or x.get("at") or 0
+        if x.get("sid") != sid or since >= b or at < a:
+            continue
+        if summary.owner(ends, at) == task:
+            return x.get("done") or None, x.get("task") or None
     return None, None
 
 
@@ -101,14 +107,14 @@ def view(bounds, cut=None, with_tasks=True):
             keys[sid] = ses_key(entries.get(sid), links.get(sid), titles.get(sid) or names.get(sid))
         return (i.get("tasks") or [None])[0] or keys[sid], sid
 
-    rows = []
+    rows, ends = [], summary.work_ends(ivs, key_of, a, b)  # #834: when each session's work on each task stopped
     for t in summary.tasks(ivs, workdays, key_of, a, b):
         sids = t.pop("sids")
         lead = sids[0] if sids else None
         e = entries.get(lead)
         done = task = None
         for sid in sids:
-            done, task = _done(sid, a, b)
+            done, task = _done(sid, a, b, t["key"] or "~" + sid, ends.get(sid, {}))
             if done:
                 break
         rows.append(dict(t, n=len(sids), live=any(s in live for s in sids), done=done, task=task,

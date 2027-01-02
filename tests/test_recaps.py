@@ -22,6 +22,16 @@ class Due(unittest.TestCase):
             e["id"] = "another session"
             self.assertEqual(recaps.current_recaps(live), {})
 
+    def test_the_same_short_prompt_again_is_new(self):
+        """#834: "continue" twice is two prompts: the second's time makes the recap's signature new, with no new text
+        yet; where a session has no prompt time, its text."""
+        one = {"last_text_ts": "T1", "last_prompt": "continue", "last_prompt_ts": "P1"}
+        self.assertNotEqual(recaps.sig_of(one), recaps.sig_of(dict(one, last_prompt_ts="P2")))
+        self.assertEqual(recaps.sig_of(one), recaps.sig_of(dict(one, last_prompt="go on")), "the time tells it")
+        bare = {"last_text_ts": "T1", "last_prompt": "continue"}
+        self.assertNotEqual(recaps.sig_of(bare), recaps.sig_of(dict(bare, last_prompt="go on")))
+        self.assertEqual(recaps.sig_of({}), "|")
+
     def test_rules(self):
         now = 10_000
         self.assertTrue(recaps.due("a", "s1", False, now, {}))                                  # never recapped

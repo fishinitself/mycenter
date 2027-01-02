@@ -166,6 +166,53 @@ class Page(unittest.TestCase):
             week = page.view([a - 2 * DAY, a - DAY, a + 2 * H, now + H], with_tasks=False)["days"]
             self.assertAlmostEqual(week[-1]["wait"], 2.5 * H, delta=5)
 
+    def test_each_task_gets_its_own_recap(self):
+        """#834: a session that worked on ABC-1, then on ABC-2: each row gets the recap of its own task (written after
+        its work stopped), never the other's; a recap told again the next day (REC-4 keeps one entry) still holds the day
+        it was first told; one before any work of the session is no task's."""
+        from mycenter.board import recaps
+        ivs = [{"kind": "work", "start": 0, "end": 100, "sid": "s", "tasks": ["ABC-1"]},
+               {"kind": "work", "start": 200, "end": 300, "sid": "s", "tasks": ["ABC-2"]}]
+        key_of = lambda i: (i["tasks"][0], i["sid"])
+        ends = summary.work_ends(ivs, key_of, 0, DAY)
+        self.assertEqual(ends, {"s": {"ABC-1": [100], "ABC-2": [300]}})
+        self.assertEqual([summary.owner(ends["s"], t) for t in (50, 110, 250, 310)], [None, "ABC-1", "ABC-1", "ABC-2"])
+        feed = [{"sid": "s", "at": 30, "done": "Nothing yet"}, {"sid": "s", "at": 110, "done": "Fixed A"},
+                {"sid": "s", "at": 310, "done": "Fixed B"}]
+        with patch.object(recaps, "_load"), patch.object(recaps, "_feed", feed):
+            self.assertEqual(page._done("s", 0, DAY, "ABC-1", ends["s"])[0], "Fixed A")
+            self.assertEqual(page._done("s", 0, DAY, "ABC-2", ends["s"])[0], "Fixed B")
+            self.assertIsNone(page._done("s", 0, DAY, "ABC-3", ends["s"])[0])
+        told_again = [{"sid": "s", "at": DAY + 500, "since": 110, "done": "Fixed A"}]  # the same step, retold the next day
+        with patch.object(recaps, "_load"), patch.object(recaps, "_feed", told_again):
+            self.assertEqual(page._done("s", 0, DAY, "ABC-1", {"ABC-1": [100]})[0], "Fixed A", "yesterday keeps it")
+            self.assertEqual(page._done("s", DAY, 2 * DAY, "ABC-1", {"ABC-1": [DAY + 400]})[0], "Fixed A", "today too")
+
+    @unittest.skipUnless(hasattr(time, "tzset"), "the clock's zone is set with tzset")
+    def test_the_strip_is_the_local_clock_when_the_clocks_change(self):
+        """#834: a strip's slot is a slot of the local clock: on 2026-03-29 in Berlin (23 hours) work at 06:00 is in the
+        06:00 slot, not in 05:00's; on 2026-10-25 (25 hours) 23:00 is 23:00; every day has 24 hours of slots."""
+        import os
+        old = os.environ.get("TZ")
+        os.environ["TZ"] = "Europe/Berlin"
+        time.tzset()
+        try:
+            for date, n in (((2026, 3, 29), 23), ((2026, 10, 25), 25)):
+                a = time.mktime(date + (0, 0, 0, 0, 0, -1))
+                b = time.mktime(tuple(time.localtime(a + 30 * H))[:3] + (0, 0, 0, 0, 0, -1))
+                self.assertEqual(round((b - a) / H), n)
+                for hh in (6, 23):
+                    at = time.mktime(date + (hh, 0, 0, 0, 0, -1))
+                    d = summary.day([{"kind": "work", "start": at, "end": at + 600, "sid": "s"}], [at], a, b)
+                    self.assertEqual(len(d["buckets"]), 144)
+                    self.assertEqual([j for j, v in enumerate(d["buckets"]) if v[0]], [hh * 6], (date, hh))
+        finally:
+            if old is None:
+                os.environ.pop("TZ")
+            else:
+                os.environ["TZ"] = old
+            time.tzset()
+
     def test_no_journal(self):
         """SUM-5: activity_days 0: the page says the journal is off."""
         with tempfile.TemporaryDirectory(dir=TMP) as d, patch.object(page.config, "DATA", d), \

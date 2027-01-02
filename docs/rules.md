@@ -2088,6 +2088,7 @@ REC-2. A live session is recapped when its turn has ended and it has said someth
 
 - The model reads its first prompt, the end of its conversation (my prompts, its texts and, between them, what its tool calls did, in the words it gave them: no commands, no results) and its last recap: a session often works for long without a word.
 - Several sessions go in one call, in the background; a failed call is tried again when the session next says something new.
+- A prompt is new by its time (its text only where it has none): the same short prompt twice is two (#834).
 
 REC-3. **Change feed** (#360, #362).
 
@@ -2275,6 +2276,7 @@ SUM-2. **How I worked.**
 - Then the day as a strip in 10-minute steps: agents working, agents waiting for me and my time; a week is one strip per day.
 - The strip shows 8:00–23:00, wider when there was work earlier or later.
 - Its height is a number of agents, on one scale for the whole page (whole agents, at least 2), labelled on the left: each agent up to 4 on a day, two marks on a week's strips; the legend says what the height is.
+- A strip's slot is the local clock's: every day is 24 hours of it, the day the clocks change too; the page says the clock's time (#834).
 
 SUM-3. **Which tasks.**
 
@@ -2283,6 +2285,7 @@ SUM-3. **Which tasks.**
 - A row shows the key, the name, what the session did inside the range (its last recap then, REC-4, never a later one), whether a session is still live, the agent time and the waits for me.
 - Seven rows show; the rest fold into one line.
 - A row puts its task in focus on the map, or its session when it has no task.
+- A task's result is the recap of that task: a session's recap tells of the task whose work in it stopped last before the recap, never of another; one told again later still holds the day it was first told (#834).
 
 SUM-4. **Durations** are hours, never days ("45 min", "1.5 h", "82 h"); the numbers use the page's language.
 

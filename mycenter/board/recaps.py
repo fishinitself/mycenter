@@ -57,8 +57,9 @@ def _save():
 
 
 def sig_of(e):
-    """What a recap is of: the session's last text and last prompt; a new one of either asks for a new recap."""
-    return f"{e.get('last_text_ts') or ''}|{e.get('last_prompt') or ''}"[:300]
+    """What a recap is of: the session's last text and last prompt; a new one of either asks for a new recap. #834: a
+    prompt by its time (its text where there is none): "continue" twice is two prompts."""
+    return f"{e.get('last_text_ts') or ''}|{e.get('last_prompt_ts') or e.get('last_prompt') or ''}"[:300]
 
 
 def due(sid, sig, busy, now=None, cache=None):

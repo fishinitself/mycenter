@@ -168,7 +168,8 @@ function sumDraw(b, d) {
   const days = (d.days || []).map((x, i) => x && {...x, date: b[i]}).filter(Boolean);
   if (!days.length) return state("empty", el("div", {class: "sum-empty", text: t("sumEmpty")}));
   const S = sumTotals(days, d.resp ?? null), worst = sumWorst(days), hours = sumHours(days), scale = sumScale(days, hours, SUM.mode === "day");
-  const at = worst && new Date((worst.d.start + worst.j * 600) * 1000), hh = x => String(x.getHours()).padStart(2, "0") + ":" + String(x.getMinutes()).padStart(2, "0");
+  // #834: a slot is the local clock's (the server's strip is 24 hours of it, the day the clocks change too)
+  const at = worst && new Date(new Date(worst.d.start * 1000).setHours(0, worst.j * 10, 0, 0)), hh = x => String(x.getHours()).padStart(2, "0") + ":" + String(x.getMinutes()).padStart(2, "0");
   const when = worst && (SUM.mode === "week" ? sumFmtDay(worst.d.date, {weekday: "long"}) + ", " : "") + hh(at) + "–" + hh(new Date(at.getTime() + 2 * 3600e3));
   // SUM-2: one sentence, worded whole in each language (no pieces glued together); the time without me only when there is some
   const lede = el("p", {class: "sum-lede"}, t(S.alone >= 60 ? "sumLede" : "sumLedeShort", sumDur(S.agent), sumNum(S.lever, 1, true),
