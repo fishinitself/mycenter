@@ -148,7 +148,7 @@ class Page(unittest.TestCase):
         class Store:
             def __init__(self, path): pass
             def intervals(self, start, end): return ivs
-            def events(self, start, end): return [{"kind": "started", "at": a}]
+            def events(self, start, end): return [{"kind": "started", "at": x} for x in (a, a + 2.5 * H) if start <= x < end]
             def prs(self, start, end): return {}
             def close(self): pass
 
@@ -160,6 +160,11 @@ class Page(unittest.TestCase):
             today = page.view([a - H, now + H], with_tasks=False)["days"][0]
             self.assertAlmostEqual(today["wait"], 4 * H, delta=5)
             self.assertEqual(page.view([a - H, now - 60], with_tasks=False)["days"][0]["wait"], 0)
+            # #832: a wait open since before the period counts in it, from my first prompt there (a prompt of another
+            # session this morning), in a day as in a week
+            self.assertAlmostEqual(page.view([a + 2 * H, now + H], with_tasks=False)["days"][0]["wait"], 2.5 * H, delta=5)
+            week = page.view([a - 2 * DAY, a - DAY, a + 2 * H, now + H], with_tasks=False)["days"]
+            self.assertAlmostEqual(week[-1]["wait"], 2.5 * H, delta=5)
 
     def test_no_journal(self):
         """SUM-5: activity_days 0: the page says the journal is off."""

@@ -107,8 +107,13 @@ PR_URL = re.compile(r"https?://[^\s\"'<>)]+/pull(?:s|-requests)?/\d+")
 PR_CREATE = re.compile(r"(?:^|[;&|(]\s*|\s)gh\s+pr\s+create\b")
 
 
-def _pr_in(out):
-    m = PR_URL.search(out if isinstance(out, str) else json.dumps(out))
+PR_EXISTS = re.compile(r"already exists", re.I)  # #832: gh's answer when the branch has a PR: it names that one
+
+
+def _pr_in(out, failed=False):
+    """The URL a `gh pr create` printed; none when it failed or said the PR already exists (it names an old one)."""
+    text = out if isinstance(out, str) else json.dumps(out)
+    m = None if failed or PR_EXISTS.search(text) else PR_URL.search(text)
     return m.group(0) if m else None
 
 
@@ -124,7 +129,7 @@ def made_pr(agent, rec, state):
                 state.setdefault("prc", []).append(b.get("id"))
             elif b.get("type") == "tool_result" and b.get("tool_use_id") in state.get("prc", []):
                 state["prc"].remove(b.get("tool_use_id"))
-                return _pr_in(b.get("content"))
+                return _pr_in(b.get("content"), bool(b.get("is_error")))
         return None
     p = rec.get("payload") or {}
     if rec.get("type") != "response_item":
@@ -145,7 +150,8 @@ def made_pr(agent, rec, state):
     return None
 
 
-READ_VERSION = 2  # ACT-2a (#667): subagents' logs, a call that runs one is no work of its parent, 👥 its own kind
+READ_VERSION = 3  # ACT-2a (#667): subagents' logs, a call that runs one is no work of its parent, 👥 its own kind;
+# #832: a failed `gh pr create`, or one that said the PR exists, made no PR: the logs are read once more
 
 
 def subagents(claude):
@@ -275,24 +281,31 @@ class Store(history.LogStore):
 
     def _read(self, sid, start=None, end=None):
         """ACT-14 (#797): with a range, only the logs with an event in it or on both sides of it, each whole (a span is
-        paired inside its log, so a log read whole pairs as in an unbounded read); the rest never leave SQLite."""
-        where = " WHERE sid=?" if sid else ""
-        args = (sid,) if sid else ()
+        paired inside its log, so a log read whole pairs as in an unbounded read); the rest never leave SQLite. #832:
+        also a log that ended before the range waiting for the user (its wait is still open); one copy of a session's
+        log is chosen first, the range applies to it (a copy never depends on the range). The links are the session's
+        and its parent's (a subagent works under its session's task, ACT-2a)."""
         links = defaultdict(list)
-        for row in self.db.execute("SELECT * FROM links" + where + " ORDER BY at", args):
+        lw, la = (" WHERE sid IN (?,?)", (sid, parent(sid))) if sid else ("", ())
+        for row in self.db.execute("SELECT * FROM links" + lw + " ORDER BY at", la):
             links[row["sid"]].append((row["at"], json.loads(row["tasks"])))
+        where, args = (" WHERE sid=?", (sid,)) if sid else ("", ())
+        ranged, rargs = "", ()
         if start is not None or end is not None:
-            where += (" AND " if where else " WHERE ") + """path IN (SELECT path FROM events WHERE at IS NOT NULL
-                GROUP BY path HAVING max(at) >= ? AND min(at) < ?)"""
-            args += (-math.inf if start is None else start, math.inf if end is None else end)
+            lo, hi = -math.inf if start is None else start, math.inf if end is None else end
+            # one pass over the events; an earlier log's last record (by the key, its order) only for those that ended before
+            ranged = """ AND path IN (SELECT path FROM (SELECT path, max(at) AS hi, min(at) AS lo FROM events WHERE at IS NOT NULL
+                GROUP BY path) g WHERE hi >= ? AND lo < ? OR hi < ? AND (SELECT kind FROM events e WHERE e.path = g.path
+                ORDER BY offset DESC, seq DESC LIMIT 1) = 'human')"""
+            rargs = (lo, hi, lo)
         # A rollout can exist at its original and archived locations. Read one copy per session.
         sql = """WITH copies AS (
             SELECT agent,sid,path,row_number() OVER (
                 PARTITION BY agent,sid ORDER BY mtime DESC,size DESC,path
             ) AS priority FROM logs""" + where + """)
             SELECT agent,sid,events.* FROM copies JOIN events USING(path)
-            WHERE priority=1 ORDER BY path,offset,seq"""
-        return links, self.db.execute(sql, args)
+            WHERE priority=1""" + ranged + " ORDER BY path,offset,seq"
+        return links, self.db.execute(sql, args + rargs)
 
     def prs(self, start, end):
         """SUM-7 (#569): the pull requests opened in [start, end): {hash: (sid, at)}, each once, at its first record in
@@ -308,7 +321,7 @@ class Store(history.LogStore):
         for row in rows:
             at = row["at"]
             if in_range(at, start, end):
-                tasks = assigned(links[row["sid"]], at)
+                tasks = assigned(_history(links, row["sid"]), at)
                 if not task or task in tasks:
                     out.append(dict(row, tasks=tasks))
         return sorted(out, key=lambda e: e["at"] if e["at"] is not None else float("inf"))
@@ -319,10 +332,10 @@ class Store(history.LogStore):
         out = []
         for event, stop, kind in spans(rows):
             at = event["at"]
-            history_rows = links[event["sid"]]
+            history_rows = _history(links, event["sid"])
             base = {k: event[k] for k in ("agent", "sid", "path", "offset")}
-            if kind.startswith("gap"):
-                if not task and in_range(at, start, end):
+            if kind.startswith("gap"):  # #832: a wait for the user still open (its log's end) from before the range too
+                if not task and (in_range(at, start, end) or kind == "gap:human" and start is not None and at is not None and at < start):
                     out.append(dict(base, kind="gap", start=at, end=None, tasks=[], complete=False,
                                     open=kind[4:] or None))
                 continue
@@ -336,6 +349,11 @@ class Store(history.LogStore):
                 if not task or task in tasks:
                     out.append(dict(base, kind=kind, start=a, end=b, tasks=tasks, complete=True))
         return sorted(out, key=lambda i: i["start"] if i["start"] is not None else float("inf"))
+
+
+def _history(links, sid):
+    """#832: a session's links over time; a subagent's are its session's (ACT-2a), its own sid kept for parallel work."""
+    return links[sid] if sid in links else links.get(parent(sid), [])
 
 
 def assigned(links, at):

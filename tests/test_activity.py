@@ -68,10 +68,15 @@ class Activity(unittest.TestCase):
             self.store.db.executemany("INSERT INTO logs VALUES(?,?,?,?,?,?,?,?)", logs)
             self.store.db.executemany("INSERT INTO events VALUES(?,?,?,?,?,?)", rows)
         a, b = 60 * day, 67 * day
+        last = {}
+        for path, _, _, t, k, _ in rows:  # in each log's order: its last record
+            last[path] = (t, k)
+        # #832: also a wait for me still open from before it: a log that ended waiting for me (its last record mine)
         clip = lambda xs: [x for x in xs if x["start"] is not None and x["start"] < b and (x["end"] or x["start"]) > a
-                           or x["kind"] == "gap" and x["start"] is not None and a <= x["start"] < b]
+                           or x["kind"] == "gap" and x["start"] is not None and a <= x["start"] < b
+                           or x["kind"] == "gap" and x.get("open") == "human" and x["start"] < a and last[x["path"]][1] == "human"]
         every = self.store.intervals()
-        want = [dict(i, start=max(i["start"], a), end=min(i["end"], b) if i["end"] is not None else None)
+        want = [dict(i, start=max(i["start"], a) if i["kind"] != "gap" else i["start"], end=min(i["end"], b) if i["end"] is not None else None)
                 for i in clip(every)]
         key = lambda i: (i["start"], i["path"], i["offset"], i["kind"])  # spans clipped to a tie at a: any order
         got = self.store.intervals(start=a, end=b)
@@ -128,7 +133,7 @@ class Activity(unittest.TestCase):
         self.addCleanup(self.store.close)
         self.sync()
         self.assertEqual(len(self.store.prs(0, 100)), 2)
-        self.assertEqual(sum(1 for _ in self.store.db.execute("SELECT 1 FROM outcomes")), 4)  # a, c and b twice; pr-link none
+        self.assertEqual(sum(1 for _ in self.store.db.execute("SELECT 1 FROM outcomes")), 3)  # a, c and b; pr-link none; #832: "already exists" none
 
     def test_parallel_tools_and_marks(self):
         self.write(self.b, (1, cx("message", role="developer", content=[{"text": marks.TOKEN}])),
@@ -165,6 +170,49 @@ class Activity(unittest.TestCase):
         again = activity.Store(self.path)
         self.addCleanup(again.close)
         self.assertEqual({r[0] for r in again.db.execute("SELECT size FROM logs")}, {-1})
+
+    def test_a_subagent_works_under_its_sessions_task_of_then(self):
+        """#832: a subagent's work takes its session's links as they were then (ABC-1, then ABC-2), its own sid kept."""
+        self.write(self.a, (1, user()), (400, assistant()))
+        sub = self.root / "projects" / "repo" / "a" / "subagents" / "agent-x.jsonl"
+        sub.parent.mkdir(parents=True)
+        self.write(sub, (60, dict(user("the task"), isSidechain=True)), (300, dict(assistant(), isSidechain=True)))
+        self.store.record_links([("a", 0, ["ABC-1"]), ("a", 180, ["ABC-2"])])
+        self.sync()
+        got = [(i["sid"], i["start"], i["end"], i["tasks"]) for i in self.store.intervals() if i["sid"] == "a:agent-x" and i["kind"] == "work"]
+        self.assertEqual(got, [("a:agent-x", 60, 180, ["ABC-1"]), ("a:agent-x", 180, 300, ["ABC-2"])])
+        self.assertEqual([i["tasks"] for i in self.store.intervals(sid="a:agent-x") if i["kind"] == "work"], [["ABC-1"], ["ABC-2"]])
+        self.assertEqual(self.store.events(sid="a:agent-x")[0]["tasks"], ["ABC-1"])
+
+    def test_a_copy_is_chosen_before_the_range(self):
+        """#832, ACT-14: a session's log in two places (sessions and archived_sessions): the one copy an unbounded read
+        takes is the one a range reads too, never the other copy's old records."""
+        with self.store.db:
+            self.store.db.executemany("INSERT INTO logs VALUES(?,?,?,?,?,?,?,?)",
+                                      [("/new.jsonl", "codex", "s", "", 20, 9, 0, b""), ("/old.jsonl", "codex", "s", "", 10, 1, 0, b"")])
+            self.store.db.executemany("INSERT INTO events VALUES(?,?,?,?,?,?)",
+                                      [("/new.jsonl", 0, 0, 500.0, "started", None), ("/new.jsonl", 1, 0, 600.0, "completed", None),
+                                       ("/old.jsonl", 0, 0, 100.0, "started", None), ("/old.jsonl", 1, 0, 200.0, "completed", None)])
+        self.assertEqual([e["at"] for e in self.store.events()], [500.0, 600.0])
+        self.assertEqual(self.store.events(start=0, end=300), [])
+        self.assertEqual(self.store.intervals(start=0, end=300), [])
+
+    def test_a_pr_that_exists_is_not_made(self):
+        """SUM-7, #832: a `gh pr create` that failed, or said the branch's PR already exists (naming it), made none."""
+        url = "https://github.com/acme/app/pull/7"
+        call = {"message": {"content": [{"type": "tool_use", "id": "t", "name": "Bash", "input": {"command": "gh pr create --fill"}}]}}
+        res = lambda text, err=False: {"message": {"content": [{"type": "tool_result", "tool_use_id": "t", "content": text, "is_error": err}]}}
+        for text, err, want in ((url, False, url), (url, True, None),
+                                (f'a pull request for branch "x" into branch "main" already exists:\n{url}', False, None)):
+            state = {}
+            self.assertIsNone(activity.made_pr("claude", call, state))
+            self.assertEqual(activity.made_pr("claude", res(text, err), state), want, text)
+        out = lambda text: {"type": "response_item", "payload": {"type": "function_call_output", "call_id": "c", "output": text}}
+        run = {"type": "response_item", "payload": {"type": "function_call", "call_id": "c", "arguments": '{"cmd": "gh pr create"}'}}
+        for text, want in ((url, url), (f"already exists: {url}", None)):
+            state = {}
+            activity.made_pr("codex", run, state)
+            self.assertEqual(activity.made_pr("codex", out(text), state), want)
 
     def test_the_end_keeps_what_it_is_open_as(self):  # SUM-1: a wait for me still open is "gap" with open "human"
         self.write(self.a, (1, user()), (2, assistant("Proceed?")))

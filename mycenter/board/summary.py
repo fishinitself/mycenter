@@ -76,10 +76,11 @@ def view(bounds, cut=None, with_tasks=True):
     now = time.time()
     names = {s["entry"].get("id"): s.get("name") for s in agents.live_sessions(base.INDEX)}
     live = set(names)
-    # SUM-1: closed spans; and on the period that holds now, a live session's wait for me still open, up to now
+    # SUM-1: closed spans; and on the period that holds now, a live session's wait for me still open, up to now: one
+    # from before the period too (#832: a wait since last evening counts this morning in a day as in a week)
     ivs = [i for i in raw if i["end"] is not None] + [
-        dict(i, kind="human", end=now, open=True) for i in raw
-        if i["end"] is None and i.get("open") == "human" and i["sid"] in live and a <= i["start"] < now < b]
+        dict(i, kind="human", start=max(i["start"], a), end=now, open=True) for i in raw
+        if i["end"] is None and i.get("open") == "human" and i["sid"] in live and i["start"] < now < b]
     out_days = [summary.day(ivs, prompts, x, y, now) for x, y in zip(bounds, bounds[1:])]
     resp = summary.resp_of(out_days)  # SUM-2 (#794): the period's own median, from every response
     for d in out_days:
