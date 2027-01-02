@@ -475,3 +475,24 @@ class MarkFirst(unittest.TestCase):
         # no mark: a recap alone decides nothing (#457)
         self.assertEqual(self.says({"waits": "user"}, None), (False, False, None, None, None))
         self.assertEqual(self.says(None, None), (False, False, None, None, None))
+
+
+class RecapsOff(unittest.TestCase):
+    """#830: whether a session works and the mark it ended its turn with are kept with recaps off too (they route its
+    pull requests, REC-7); a session gone works on nothing."""
+
+    def test_state_without_recaps(self):
+        at = "1970-01-01T00:33:20.000Z"  # 2000
+        s = {"entry": {"id": "s", "turn_mark": {"mark": "⏳", "words": "CI.", "since": at}}}
+        with mock.patch.dict(recaps._live_sig, {}, clear=True), mock.patch.dict(recaps._busy, {}, clear=True), \
+                mock.patch.dict(recaps._marks, {}, clear=True), mock.patch.dict(recaps._cache, {}, clear=True), \
+                mock.patch.object(recaps, "settings", return_value=(False, "")), mock.patch.object(recaps, "_load") as load:
+            recaps.note([(s, True)], None)
+            self.assertTrue(recaps.in_work("s", 1500), "it works: in work")
+            recaps.note([(s, False)], None)
+            self.assertEqual((recaps.in_work("s", 1500), recaps.in_work("s", 2500)), (True, False), "its mark, busy no more")
+            recaps.note([], None)
+            self.assertFalse(recaps.in_work("s", 1500), "gone")
+            self.assertEqual((recaps._busy, recaps._marks), ({}, {}))
+            load.assert_not_called()
+

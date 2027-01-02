@@ -92,14 +92,18 @@ def refresh_all():
         f.refresh_soon()
 
 
+def errors_of(f, snap):
+    """#610, #830: a feed's errors as of its last read, in one place: its crash (the read raised) and its snapshot's."""
+    return ([f.crash] if f.crash else []) + list((snap or {}).get("errors") or [])
+
+
 def status(since=None):
     """{name: {enabled, errors, polled, began}} of every feed; with since (a time), also fresh: whether its last finished
     read began after it, so read with the config saved then (CFG-22)."""
     out = {}
     for f in _feeds:
         snap = f.snapshot()
-        errors = ([f.crash] if f.crash else []) + list(snap.get("errors") or [])  # #610: a crash is an error too
-        out[f.name] = {"enabled": f.enabled(), "errors": errors, "polled": snap.get("ts"), "began": f.began,
+        out[f.name] = {"enabled": f.enabled(), "errors": errors_of(f, snap), "polled": snap.get("ts"), "began": f.began,
                        "failing": f.failing}
         if since is not None:
             out[f.name]["fresh"] = f.began >= float(since)

@@ -2022,6 +2022,7 @@ RAD-13. The Radar is set in Settings: each action (answer, review, my pull reque
 
 - Defaults: every action on, the model check on, `radar.days` 7, done and seen stay faded.
 - The kinds of event inside an action (RAD-2) are not set one by one.
+- An action switched off hides what waits in it, but the object did not change: it is not done (and on no tail), and shown again it is not back (#830).
 
 RAD-14. The board decides the top once, on the server: the page and the tool "what waits for me" (MCP-7) show the same.
 
@@ -2036,6 +2037,7 @@ RAD-19. The ↻ that reads every source again (PRs, Jira, mail, the calendar, li
 - A source still not read after two minutes is named, when I asked.
 - Its tip lists each source: when it was read last, and whether that read failed.
 - It is an icon like the header's others, the same in every theme (not a font's glyph), and only the icon turns, about its center (#348).
+- A source whose last read failed shows it, whether the read raised or answered with errors: one place has a source's errors, for its status and the Radar's head alike (#830).
 
 RAD-20. Under the tails, each of the user's lists (#476), in the order of Settings, looks as a tail does: folded, its name and how many items it found; open, it shows everything it found.
 
@@ -2135,6 +2137,7 @@ REC-7. On the Radar, a pull request (mine or one I review) that a live session w
 - Mail and questions to me stay on the top even then: a session cannot answer them for me.
 - It goes back up when the session is gone, or when the pull request has news for it after the recap (a new comment, a failed build, changes asked, a conflict): the session has not taken that in.
 - Its own work (its commits, the builds they pass) and its own words since are no news: a working session's row stays in "In work" and does not jump up and back while it works.
+- Whether a session works and the mark it ended its turn with are kept with recaps off too; recaps only word them. A session gone works on nothing (#830).
 
 REC-7a. "In work" means the session works: it is busy, or its part is done and nothing is pending.
 
