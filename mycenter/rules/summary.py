@@ -9,7 +9,6 @@ DAY_SLOTS = 86400 // BUCKET  # #834: a day's strip: the local clock's 24 hours
 LEAD = 120            # SUM-1 (#567): writing a prompt: 2 minutes before it
 CREDIT = 600          # SUM-1 (#567): the most a gap after a prompt adds to my time (reading, thinking): 10 minutes
 TAU = 480             # SUM-1 (#567): how fast that credit saturates: 8 minutes
-RESP_MAX = 4 * 3600   # SUM-1: a wait longer than this is not a response time (I was away)
 AGENT = ("work", "tool")
 GOING = ("work", "tool", "delegate", "external")  # SUM-1b (#667): a session's work goes on without me
 
@@ -106,7 +105,7 @@ def day(intervals, prompts, a, b, now=None):
         w1 = max(w1, now)
     n = DAY_SLOTS  # #834: the local clock's 24 hours, whatever the day's length
     buckets = [[0.0, 0.0, 0.0] for _ in range(n)]
-    agent = alone = in_day = wait = 0.0
+    agent = alone = in_day = wait = process = others = 0.0
     waits, resp, spans = [], [], []
     for i in intervals:
         if i["kind"] in AGENT:
@@ -127,10 +126,16 @@ def day(intervals, prompts, a, b, now=None):
             # #836: a response is a whole wait, once: counted by its last piece (a task link or the period's start may
             # have cut it), at its own length; an open one has none yet. #859: whatever other calls' results cut it,
             # and only when I ended it (my prompt, my answer to its question): a wait the agent left by itself is none
+            # #863: at its whole length, however long (a question of last evening answered this morning is one)
             w_start, w_end = i.get("whole") or (i["start"], i["end"])
-            if (not i.get("open") and i.get("by") in ("prompt", "answer") and i["end"] == w_end and w0 <= w_end <= w1
-                    and w_end - w_start < RESP_MAX):
-                resp.append(w_end - w_start)
+            if not i.get("open") and i.get("by") in ("prompt", "answer") and i["end"] == w_end and w0 <= w_end <= w1:
+                resp.append((w_end - w_start, i))
+        elif i["kind"] in ("external", "others") and ps:  # SUM-8 (#863): the other waits, inside my workday as mine are
+            sec = _clip(max(a, w0), min(b, w1), i["start"], i["end"])
+            if i["kind"] == "external":
+                process += sec
+            else:
+                others += sec
     if not agent and not ps:
         return None
     for s, e in me:
@@ -148,7 +153,8 @@ def day(intervals, prompts, a, b, now=None):
     busy = round(_union(spans))
     return {"start": a, "end": b, "agent": round(agent), "you": round(sum(e - s for s, e in me)), "wait": round(wait),
             "alone": round(alone), "in_day": round(in_day), "waited": round(_union(waits)), "busy": busy,
-            "resp": round(statistics.median(resp)) if resp else None, "resps": sorted(round(x) for x in resp),
+            "resp": round(statistics.median([x for x, _ in resp])) if resp else None, "resps": sorted(round(x) for x, _ in resp),
+            "resp_ivs": resp, "process": round(process), "others": round(others),
             "parallel": round(agent / busy, 2) if busy else 0, "peak": _peak(spans),
             "going_t": round(sum(y - x for x, y in going)), "going_any": round(going_any), "going_peak": _peak(going),
             "w0": w0, "w1": w1, "buckets": [[round(x, 2) for x in r] for r in buckets]}
@@ -202,6 +208,46 @@ def owner(ends, at):
     """#834: the task a session's recap at a time tells of (owned)."""
     best = owned(ends, at)
     return best and best[1]
+
+
+WORST = 12  # SUM-2: the window of the time I was waited for most: two hours of 10-minute slots
+
+
+def worst(days):
+    """SUM-2: the two hours I was waited for most, over the period's days (None where a day has nothing): {"day": its
+    index, "from", "to": its slots}; of equal windows the earliest, cut to the slots that held a wait (#863: a single
+    wait 12:00-12:10 is 12:00-12:10, not 10:10-12:10); None with no wait."""
+    best = None
+    for k, d in enumerate(days):
+        if not d:
+            continue
+        col = [r[1] for r in d["buckets"]]
+        for j in range(len(col)):
+            s = sum(col[j:j + WORST])
+            if s > 0 and (best is None or s > best[0]):
+                best = (s, k, j)
+    if not best:
+        return None
+    _, k, j = best
+    held = [x for x in range(j, min(j + WORST, len(days[k]["buckets"]))) if days[k]["buckets"][x][1] > 0]
+    return {"day": k, "from": held[0], "to": held[-1] + 1}
+
+
+def totals(days, resp=None, longest=None):
+    """SUM-2 (#863): the period's numbers, counted here once and drawn by the page: over the days I worked, the lever
+    (none without a prompt of mine: no "×0"), the parallel agents over the steps an agent worked, the wait share inside
+    my workdays, the peaks, the usual response (resp_of) and the longest wait I ended (its length and task), the other
+    waits, the two hours waited most."""
+    ds = [d for d in days if d]
+    s = lambda k: sum(d.get(k) or 0 for d in ds)
+    agent, you, wait = s("agent"), s("you"), s("wait")
+    return {"agent": agent, "you": you, "wait": wait, "alone": s("alone"), "waited": s("waited"),
+            "process": s("process"), "others": s("others"),
+            "lever": round(agent / you, 2) if you else None, "parallel": round(agent / s("busy"), 2) if s("busy") else 0,
+            "share": round(wait / (s("in_day") + wait), 4) if wait else 0, "peak": max([d.get("peak") or 0 for d in ds] + [0]),
+            "going": round(s("going_t") / s("going_any"), 2) if s("going_any") else 0,
+            "going_peak": max([d.get("going_peak") or 0 for d in ds] + [0]), "resp": resp, "longest": longest,
+            "worst": worst(days)}
 
 
 def resp_of(days):

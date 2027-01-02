@@ -80,14 +80,15 @@ class Numbers(unittest.TestCase):
         self.assertEqual(summary.presence([]), [])
 
     def test_waits_only_inside_my_workday(self):
-        """SUM-1: a wait outside my first..last prompt is not mine to answer; the response is the median under 4 h;
+        """SUM-1: a wait outside my first..last prompt is not mine to answer; the response is the median of the waits I
+        ended in it, however long (#863: no cap; a question of the night answered in the morning is one);
         #567: the wall time when at least one agent waited, and agent work inside the workday for the wait share."""
         ivs = [iv("human", 2 * H, 12 * H), iv("human", 12 * H, 12 * H + 60), iv("human", 13 * H, 13 * H + 180),
                iv("human", 14 * H, 20 * H), iv("human", 15 * H, 16 * H, "b"), iv("work", 8 * H, 10 * H)]
         d = summary.day(ivs, [9 * H, 13.5 * H, 16 * H], 0, DAY)
         self.assertEqual(d["wait"], 3 * H + 60 + 180 + 2 * H + H)  # 9..12, the two short ones, 14..16, b's 15..16
         self.assertEqual(d["waited"], 3 * H + 60 + 180 + 2 * H)  # b waited while a did: once
-        self.assertEqual(d["resp"], 180)  # 60, 180 and b's hour; the 10-hour one ended in the day but is not a response
+        self.assertEqual(d["resp"], (180 + H) / 2)  # 60, 180, b's hour and the 10-hour one that ended in the day
         self.assertEqual(d["in_day"], H)  # the work 8..10 inside 9..16
         self.assertEqual(sum(b[1] for b in d["buckets"][:9 * 6]), 0)  # nothing before 9:00
 
@@ -267,6 +268,60 @@ class Page(unittest.TestCase):
         share = lambda d: d["wait"] / (d["in_day"] + d["wait"])
         self.assertEqual((before["w1"], before["resp"]), (Y + 10 * H, None))
         self.assertAlmostEqual(share(before), share(today), places=2)
+
+    def test_the_periods_numbers_are_the_servers(self):
+        """SUM-2 (#863): the totals over the days I worked: the lever (none without a prompt of mine, never ×0), parallel
+        over the steps an agent worked, the wait share inside my workdays, the peak; the two hours waited most, cut to
+        the slots that held a wait."""
+        b = [[0, 0, 0] for _ in range(144)]
+        for j in range(60, 66):
+            b[j][1] = 2
+        days = [{"agent": 7200, "you": 3600, "wait": 600, "alone": 1800, "in_day": 3000, "waited": 300, "busy": 3600,
+                 "peak": 2, "buckets": b, "process": 60, "others": 0},
+                None,
+                {"agent": 3600, "you": 0, "wait": 0, "alone": 3600, "in_day": 0, "waited": 0, "busy": 1800, "peak": 2,
+                 "buckets": [[0, 0, 0] for _ in range(144)], "process": 0, "others": 120}]
+        T = summary.totals(days, 60, {"sec": 600, "key": "ABC-1"})
+        self.assertEqual((T["lever"], T["parallel"], T["peak"], T["resp"], T["wait"], T["alone"], T["share"], T["waited"]),
+                         (3, 2, 2, 60, 600, 5400, round(600 / 3600, 4), 300))
+        self.assertEqual((T["process"], T["others"], T["longest"]), (60, 120, {"sec": 600, "key": "ABC-1"}))
+        self.assertEqual(T["worst"], {"day": 0, "from": 60, "to": 66})
+        self.assertIsNone(summary.totals([days[2]])["lever"], "no prompt of mine: no lever")
+        one = [[0, 0, 0] for _ in range(144)]
+        one[72][1] = 1
+        self.assertEqual(summary.worst([None, {"buckets": one}]), {"day": 1, "from": 72, "to": 73}, "12:00-12:10, not 10:10-12:10")
+        self.assertIsNone(summary.worst([days[2]]))
+
+    def test_the_other_waits_and_the_longest(self):
+        """SUM-8 (#863): waits on a process and on others count inside my workday, as mine do; a live session's open one
+        counts up to now today, inside my workday too; the longest wait I ended is named with its task; a wait of the night answered in the
+        morning is a response too (no cap)."""
+        d = summary.day([iv("external", 8 * H, 10 * H), iv("others", 11 * H, 12 * H), iv("external", 18 * H, 19 * H)],
+                        [9 * H, 17 * H], 0, DAY)
+        self.assertEqual((d["process"], d["others"]), (H, H))
+        M = time.mktime((2026, 12, 7, 0, 0, 0, 0, 0, -1))
+        now = M + 12 * H
+
+        class Store:
+            def __init__(self, path): pass
+            def intervals(self, start, end):
+                return [dict(iv("human", M - 2 * H, M + 9 * H, "s", ["ABC-7"]), whole=(M - 2 * H, M + 9 * H)),
+                        dict(iv("human", M + 10 * H, M + 10.5 * H, "s", ["ABC-8"]), whole=(M + 10 * H, M + 10.5 * H)),
+                        {"kind": "gap", "start": M + 11 * H, "end": None, "sid": "s", "tasks": [], "open": "external"}]
+            def events(self, start, end): return [{"kind": "started", "at": x, "sid": "s"} for x in (M + 9 * H, M + 10.5 * H, M + 11.5 * H) if start <= x < end]
+            def prs(self, start, end): return {}
+            def close(self): pass
+
+        with tempfile.TemporaryDirectory(dir=TMP) as tmp, patch.object(page.config, "DATA", tmp), \
+                patch.object(page.config, "get", return_value={"activity_days": 90}), \
+                patch.object(page.activity, "Store", Store), patch("time.time", return_value=now), \
+                patch.object(page.agents, "live_sessions", return_value=[{"entry": {"id": "s"}, "name": "S"}]), \
+                patch.object(page.actions, "load_state", return_value={}):
+            Path(tmp, "activity.db").touch()
+            T = page.view([M, M + DAY], with_tasks=False)["total"]
+        self.assertEqual(T["longest"], {"sec": 11 * H, "key": "ABC-7", "sid": "s"})
+        self.assertEqual(T["resp"], round((11 * H + 0.5 * H) / 2))
+        self.assertEqual(T["process"], 0.5 * H, "open since 11:00, counted up to now inside my workday (my last prompt 11:30)")
 
     def test_each_task_gets_its_own_recap(self):
         """#834: a session that worked on ABC-1, then on ABC-2: each row gets the recap of its own task (written after

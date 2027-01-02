@@ -712,7 +712,7 @@ if (unknown.length) { console.error("Settings fields with no entry in mycenter/s
   const js = fs.readFileSync(path.join(STATIC, "js", "summary.js"), "utf8");
   const fn = name => { const i = js.indexOf("function " + name + "("); let d = 0, j = js.indexOf("{", i);
     for (; j < js.length; j++) { if (js[j] === "{") d++; else if (js[j] === "}" && --d === 0) break; } return js.slice(i, j + 1); };
-  const names = ["sumMidnight", "sumAdd", "sumBounds", "sumNum", "sumDur", "sumTotals", "sumWorst", "sumHours", "sumScale", "sumPrevBounds", "sumRange"];
+  const names = ["sumMidnight", "sumAdd", "sumBounds", "sumNum", "sumDur", "sumLever", "sumHours", "sumScale", "sumPrevBounds", "sumRange"];
   const S = new Function("LANG", "t", names.map(fn).join("\n") + "; return {" + names.join(",") + "};");
   const tz = process.env.TZ; process.env.TZ = "Europe/Berlin";
   const en = S("en", k => ({min: "min", h: "h"})[k]), ru = S("ru", k => ({min: "мин", h: "ч"})[k]);
@@ -746,11 +746,10 @@ if (unknown.length) { console.error("Settings fields with no entry in mycenter/s
   const b = Array.from({length: 144}, () => [0, 0, 0]); for (let j = 60; j < 66; j++) b[j][1] = 2;
   const days = [{agent: 7200, you: 3600, wait: 600, alone: 1800, in_day: 3000, waited: 300, busy: 3600, w0: 0, w1: 3300, peak: 2, resp: 3600, buckets: b, start: 0},
     {agent: 3600, you: 0, wait: 0, alone: 3600, in_day: 0, waited: 0, busy: 1800, w0: null, w1: null, peak: 2, resp: null, buckets: Array.from({length: 144}, () => [0, 0, 0]), start: 86400}];
-  const T = en.sumTotals(days, 60);
-  if (T.lever !== 3 || T.parallel !== 2 || T.peak !== 2 || T.resp !== 60 || T.wait !== 600 || T.alone !== 5400 || T.share !== 600 / 3600 || T.waited !== 300)
-    fail("sumTotals (SUM-2): " + JSON.stringify(T));
-  const w = en.sumWorst(days);
-  if (!w || w.d !== days[0] || w.j !== 54) fail("sumWorst (SUM-2): the two hours with the most waiting start at 9:00, got " + (w && w.j));
+  // #863: the period's numbers are the server's (summary.totals): the page counts none of them, only words them; the
+  // lever with no prompt of mine is a dash, never "×0"
+  if (/function sumTotals|function sumWorst|reduce\(\(s, d\) => s \+ \(d\[k\]/.test(js)) fail("summary.js (SUM-2, #863): the page counts the period's totals; they are the server's");
+  if (en.sumLever(null) !== "—" || en.sumLever(3) !== "×3.0") fail("sumLever (SUM-2, #863): " + en.sumLever(null) + " " + en.sumLever(3));
   // SUM-2: 8..23, wider when there was work earlier
   const early = Array.from({length: 144}, () => [0, 0, 0]); early[30][0] = 1;
   if (en.sumHours(days).join() !== "8,23" || en.sumHours([{buckets: early}]).join() !== "5,23") fail("sumHours (SUM-2)");

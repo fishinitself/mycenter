@@ -296,8 +296,9 @@ class Store(history.LogStore):
             # one pass over the events; an earlier log's last record (by the key, its order) only for those that ended before
             ranged = """ AND path IN (SELECT path FROM (SELECT path, max(at) AS hi, min(at) AS lo FROM events WHERE at IS NOT NULL
                 GROUP BY path) g WHERE hi >= ? AND lo < ? OR hi < ? AND (SELECT kind FROM events e WHERE e.path = g.path
-                ORDER BY offset DESC, seq DESC LIMIT 1) = 'human')"""
-            rargs = (lo, hi, lo)
+                ORDER BY offset DESC, seq DESC LIMIT 1) = 'human' OR hi < ? AND hi >= ? AND (SELECT kind FROM events e
+                WHERE e.path = g.path ORDER BY offset DESC, seq DESC LIMIT 1) IN ('external', 'others'))"""
+            rargs = (lo, hi, lo, lo, lo - OPEN_BEFORE)
         # A rollout can exist at its original and archived locations. Read one copy per session.
         sql = """WITH copies AS (
             SELECT agent,sid,path,row_number() OVER (
@@ -335,7 +336,7 @@ class Store(history.LogStore):
             history_rows = _history(links, event["sid"])
             base = {k: event[k] for k in ("agent", "sid", "path", "offset")}
             if kind.startswith("gap"):  # #832: a wait for the user still open (its log's end) from before the range too
-                if not task and (in_range(at, start, end) or kind == "gap:human" and start is not None and at is not None and at < start):
+                if not task and (in_range(at, start, end) or kind in OPEN_WAITS and start is not None and at is not None and at < start):
                     out.append(dict(base, kind="gap", start=at, end=None, tasks=[], complete=False,
                                     open=kind[4:] or None))
                 continue
@@ -350,6 +351,12 @@ class Store(history.LogStore):
                     out.append(dict(base, kind=kind, start=a, end=b, tasks=tasks, complete=True,
                                     whole=wait["whole"] if wait else (at, stop), **({"by": wait["by"]} if wait else {})))
         return sorted(out, key=lambda i: i["start"] if i["start"] is not None else float("inf"))
+
+
+# #832: a wait for me still open from before a range, however old; #863: one on a process or on others only from the
+# day before it (the process is long over by then; reading every old log that ended so would read them all)
+OPEN_WAITS = ("gap:human", "gap:external", "gap:others")
+OPEN_BEFORE = 86400
 
 
 def _history(links, sid):

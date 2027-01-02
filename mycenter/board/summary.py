@@ -105,17 +105,18 @@ def view(bounds, cut=None, with_tasks=True):
     # from before the period too (#832: a wait since last evening counts this morning in a day as in a week)
     # #861: only in the day that holds now (SUM-1: other days never count an open one), in a day as in its week
     today = next((x for x, y in zip(bounds, bounds[1:]) if x <= now < y), a)
+    # SUM-8 (#863): a live session's wait on a process or on others still open, the same way
     ivs = [i for i in raw if i["end"] is not None] + [
-        dict(i, kind="human", start=max(i["start"], today), end=now, open=True) for i in raw
-        if i["end"] is None and i.get("open") == "human" and i["sid"] in live and i["start"] < now < b]
+        dict(i, kind=i["open"], start=max(i["start"], today), end=now, open=True) for i in raw
+        if i["end"] is None and i.get("open") in ("human", "external", "others") and i["sid"] in live and i["start"] < now < b]
     out_days = [summary.day(ivs, prompts, x, y, now) for x, y in zip(bounds, bounds[1:])]
     resp = summary.resp_of(out_days)  # SUM-2 (#794): the period's own median, from every response
+    long_iv = max(((x, i) for d in out_days if d for x, i in d["resp_ivs"]), default=None, key=lambda p: p[0])
     for d in out_days:
         if d:
             d.pop("resps", None)
+            d.pop("resp_ivs", None)
     workdays = [(d["w0"], d["w1"]) for d in out_days if d and d["w0"] is not None]
-    if not with_tasks:
-        return {"days": out_days, "tasks": [], "worked": 0, "prs": len(prs), "resp": resp}
     st = actions.load_state()
     links, titles = actions.task_links(st), st.get("titles", {})
     with base.INDEX.lock:
@@ -131,6 +132,11 @@ def view(bounds, cut=None, with_tasks=True):
     # #834: when each session's work on each task stopped; #861: from a day before the period to a day after it, so a
     # recap written just after midnight tells of the work that stopped before it, and is of that work's day, in a day
     # as in its week
+    # SUM-8 (#863): the longest wait I ended, with its task as the rows name it
+    longest = long_iv and {"sec": round(long_iv[0]), "key": key_of(long_iv[1])[0], "sid": key_of(long_iv[1])[1]}
+    total = summary.totals(out_days, resp, longest)
+    if not with_tasks:
+        return {"days": out_days, "tasks": [], "worked": 0, "prs": len(prs), "resp": resp, "total": total}
     rows, ends = [], summary.work_ends([i for i in lead_in if i["end"] is not None] + ivs, key_of, a - LEAD_IN, b + LEAD_IN)
     for t in summary.tasks(ivs, workdays, key_of, a, b):
         sids = t.pop("sids")
@@ -145,4 +151,5 @@ def view(bounds, cut=None, with_tasks=True):
                          ses={"id": lead, "title": titles.get(lead) or names.get(lead) or (e and e.title) or None,
                               "ai_title": e and e.ai_title or None,
                               "first_prompt": ((e and e.first_prompt) or "")[:60]}))
-    return {"days": out_days, "tasks": rows, "worked": sum(1 for r in rows if r.get("key")), "prs": len(prs), "resp": resp}  # SUM-7: tasks worked on, once
+    return {"days": out_days, "tasks": rows, "worked": sum(1 for r in rows if r.get("key")), "prs": len(prs), "resp": resp,  # SUM-7: tasks worked on, once
+            "total": total}
