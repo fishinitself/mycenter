@@ -213,6 +213,18 @@ class Page(unittest.TestCase):
                 os.environ["TZ"] = old
             time.tzset()
 
+    def test_a_wait_is_one_response_whatever_cuts_it(self):
+        """#836: a wait a task link cut in two (10:00-10:10, 10:10-10:30) is one response of 30 minutes, not two of 10
+        and 20; one across midnight (23:55-00:10) is one of 15 minutes, in the day it ended, whichever period asks."""
+        whole = lambda k, a, b, w: dict(iv(k, a, b), whole=w)
+        split = [whole("human", 10 * H, 10 * H + 600, (10 * H, 10.5 * H)), whole("human", 10 * H + 600, 10.5 * H, (10 * H, 10.5 * H))]
+        d = summary.day(split, [9 * H, 11 * H], 0, DAY)
+        self.assertEqual(d["resps"], [1800])
+        night = (DAY - 300, DAY + 600)
+        day1 = summary.day([whole("human", DAY - 300, DAY, night)], [DAY - 3600, DAY - 60], 0, DAY)
+        day2 = summary.day([whole("human", DAY, DAY + 600, night)], [DAY + 60, DAY + 3600], DAY, 2 * DAY)
+        self.assertEqual((day1["resps"], day2["resps"]), ([], [900]))
+
     def test_no_journal(self):
         """SUM-5: activity_days 0: the page says the journal is off."""
         with tempfile.TemporaryDirectory(dir=TMP) as d, patch.object(page.config, "DATA", d), \
