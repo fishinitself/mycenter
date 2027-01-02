@@ -2071,6 +2071,43 @@ class Assignments(unittest.TestCase):
             self.assertEqual((a["state"], a.get("mark")), want, case)
             self.assertEqual(st.get("stranded", {}).get("z", []), [], case + ": off the card")
 
+    def test_an_unsure_one_let_go_is_watched_no_more(self):
+        """ASG-22 (#822): an unsure task sent again is the new hand-over's: the prompt of its text makes the new one
+        working, never the old one (one proof, one hand-over); dropped, it is watched no more and ages out."""
+        from mycenter import agents
+        from mycenter.board import asks, watch
+        for act in ("send", "drop"):
+            self.fresh()
+            e = core.Entry(id="z", cwd=TMP)
+            agent = mock.Mock(**{"in_app.return_value": False})
+            agent.name = "claude"
+            agent.launch.side_effect = SystemExit
+            with mock.patch.dict(asks.base.INDEX.entries, {"z": e}), mock.patch.object(asks.base, "agent_of", return_value=agent), \
+                    mock.patch.object(asks.base, "find_live", return_value=None), self.assertRaises(SystemExit):
+                asks.ask_route([{"sid": "z", "live": False}], "Go on", "z", row="row:z")
+            self.stopped()
+            t0 = self.later()
+            with mock.patch.object(self.asg.time, "time", return_value=t0):
+                watch.watch_assignments({"z": {"status": "idle", "entry": {}}})
+            old = actions.load_state()["assignments"][-1]["id"]
+            cx = {"agent": "codex", "host": "term", "tty": "t", "status": "idle", "entry": {"id": "z", "cwd": TMP}, "bg": []}
+            with mock.patch.object(asks.base, "find_live", return_value=cx), mock.patch.object(agents.codex, "send"), \
+                    mock.patch.object(asks, "_items", return_value=[{"sid": "z", "live": True, "agent": "codex"}]):
+                r = asks.assignment_act({"act": act, "id": old})
+            st = actions.load_state()
+            by = {x["id"]: x for x in st["assignments"]}
+            self.assertEqual(by[old]["state"], "cancelled", act)
+            if act == "send":
+                new = r["assignment"]["id"]
+                log = {"prompts": [["2999-01-01T00:00:00Z", core.prompt_key("Go on")]]}
+                watch.watch_assignments({"z": {"status": "busy", "agent": "codex", "entry": log}})
+                by = {x["id"]: x for x in actions.load_state()["assignments"]}
+                self.assertEqual((by[old]["state"], by[new]["state"]), ("cancelled", "working"))
+            else:
+                self.assertEqual(r["result"], "dropped")
+                self.asg.make(st, "z", "claude", "tab", "Other", now=time.time() + 40 * 86400)
+                self.assertNotIn(old, [x["id"] for x in st["assignments"]], "aged out")
+
     def later(self):
         return time.time() + self.asg.HOLD + self.asg.TTL + 1
 

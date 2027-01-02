@@ -400,6 +400,20 @@ class Launch(Base):
         self.assertIn("codex resume t9", self.launch("terminal", resume="t9")[3].call_args[0][0])
         self.assertIn("codex fork t9", self.launch("terminal", resume="t9", fork=True)[3].call_args[0][0])
 
+    def test_a_name_given_while_closed_goes_to_codex(self):
+        """CX-21 (#822): resumed under a name given while it was closed (the board's own), the thread is named so in
+        Codex's store, which the board reads it back from; never on a fork (a new thread); not reached, it still opens."""
+        for where in ("terminal", "app"):
+            with mock.patch.object(connections.codex, "call") as call:
+                self.launch(where, resume="t9", name="Renamed")
+            call.assert_called_once_with("thread/name/set", {"threadId": "t9", "name": "Renamed"})
+        with mock.patch.object(connections.codex, "call") as call:
+            self.launch("terminal", resume="t9", name="Renamed (fork)", fork=True)
+            self.launch("terminal", resume="t9")
+        call.assert_not_called()
+        with mock.patch.object(connections.codex, "call", side_effect=OSError("no daemon")):
+            self.assertIn("codex resume t9", self.launch("terminal", resume="t9", name="Renamed")[3].call_args[0][0])
+
     def test_new_sessions_settings(self):
         """AG-9 (#438): a new Codex session in a terminal gets codex.new_session (model, effort, sandbox), as Claude's
         get new_session; never on resume or fork, never in the app; nothing dangerous, nothing unknown."""
