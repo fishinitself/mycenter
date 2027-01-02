@@ -192,6 +192,22 @@ class Activity(unittest.TestCase):
         human = [(i["start"], i["end"], i["whole"]) for i in self.store.intervals(start=5, end=100) if i["kind"] == "human"]
         self.assertEqual(human, [(5, 10, (2, 40)), (10, 40, (2, 40))])
 
+    def test_one_wait_is_one_whatever_cuts_it_and_says_who_ended_it(self):
+        """#859: a question asked with a Bash call beside it: the Bash result cuts the wait, the wait goes on as one
+        (both pieces keep its bounds), ended by my answer; a wait for my prompt ends with it; one the agent left by
+        itself (a tool call, no word of mine) is the agent's."""
+        both = {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "AskUserQuestion", "id": "q"},
+                                                             {"type": "tool_use", "name": "Bash", "id": "t"}]}}
+        on_its_own = {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Bash", "id": "u"}]}}
+        self.write(self.a, (1, user()), (2, both), (5, user([{"type": "tool_result", "tool_use_id": "t"}])),
+                   (40, user([{"type": "tool_result", "tool_use_id": "q"}])), (50, assistant("Proceed?")),
+                   (60, user()), (70, assistant("Ready?")), (90, on_its_own),
+                   (95, user([{"type": "tool_result", "tool_use_id": "u"}])), (99, assistant()))
+        self.sync()
+        human = [(i["start"], i["end"], i["whole"], i["by"]) for i in self.store.intervals() if i["kind"] == "human"]
+        self.assertEqual(human, [(2, 5, (2, 40), "answer"), (5, 40, (2, 40), "answer"), (50, 60, (50, 60), "prompt"),
+                                 (70, 90, (70, 90), "agent")])
+
     def test_a_copy_is_chosen_before_the_range(self):
         """#832, ACT-14: a session's log in two places (sessions and archived_sessions): the one copy an unbounded read
         takes is the one a range reads too, never the other copy's old records."""

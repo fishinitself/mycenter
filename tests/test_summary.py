@@ -14,8 +14,9 @@ H = 3600
 DAY = 24 * H
 
 
-def iv(kind, start, end, sid="a", tasks=()):
-    return {"kind": kind, "start": start, "end": end, "sid": sid, "tasks": list(tasks)}
+def iv(kind, start, end, sid="a", tasks=(), by="prompt"):
+    """An interval as the journal gives it; a wait for me ended by my prompt unless by says else (#859)."""
+    return {"kind": kind, "start": start, "end": end, "sid": sid, "tasks": list(tasks), **({"by": by} if kind == "human" else {})}
 
 
 class Numbers(unittest.TestCase):
@@ -165,6 +166,29 @@ class Page(unittest.TestCase):
             self.assertAlmostEqual(page.view([a + 2 * H, now + H], with_tasks=False)["days"][0]["wait"], 2.5 * H, delta=5)
             week = page.view([a - 2 * DAY, a - DAY, a + 2 * H, now + H], with_tasks=False)["days"]
             self.assertAlmostEqual(week[-1]["wait"], 2.5 * H, delta=5)
+
+    def test_only_my_reply_is_a_response_and_my_answer_is_mine(self):
+        """#859: a wait the agent left by itself is no response; a wait I ended by answering its question is one, and
+        the answer is mine as a prompt is: it counts in my time and ends my workday later (an answer at 18:00 after my
+        last prompt at 17:00)."""
+        d = summary.day([iv("human", 10 * H, 10.5 * H, by="agent"), iv("human", 11 * H, 11.5 * H)], [9 * H, 12 * H], 0, DAY)
+        self.assertEqual(d["resps"], [1800])
+        ivs = [dict(iv("human", x, y, by="answer"), whole=(17.5 * H, 18 * H)) for x, y in ((17.5 * H, 17.75 * H), (17.75 * H, 18 * H))]
+
+        class Store:
+            def __init__(self, path): pass
+            def intervals(self, start, end): return ivs
+            def events(self, start, end): return [{"kind": "started", "at": x, "sid": "a"} for x in (9 * H, 17 * H)]
+            def prs(self, start, end): return {}
+            def close(self): pass
+
+        with tempfile.TemporaryDirectory(dir=TMP) as tmp, patch.object(page.config, "DATA", tmp), \
+                patch.object(page.config, "get", return_value={"activity_days": 90}), \
+                patch.object(page.activity, "Store", Store), patch.object(page.agents, "live_sessions", return_value=[]):
+            Path(tmp, "activity.db").touch()
+            day = page.view([0, DAY], with_tasks=False)["days"][0]
+        self.assertEqual((day["w1"], day["resp"]), (18 * H, 1800))
+        self.assertEqual(day["you"], summary.day([], [9 * H, 17 * H, 18 * H], 0, DAY)["you"], "one answer, once")
 
     def test_each_task_gets_its_own_recap(self):
         """#834: a session that worked on ABC-1, then on ABC-2: each row gets the recap of its own task (written after
