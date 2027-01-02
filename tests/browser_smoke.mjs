@@ -44,9 +44,10 @@ try {
   }
   if (!ws) throw new Error("Chrome did not start");
   const sock = new WebSocket(ws); await new Promise((r, j) => { sock.onopen = r; sock.onerror = j; setTimeout(() => j(new Error("Chrome's page did not connect in 30 s (#594)")), 30000); });
-  let id = 0, flipView = false; const pend = new Map();
+  let id = 0, flipView = false, onPaused = null; const pend = new Map();
   sock.onmessage = m => {
     const d = JSON.parse(m.data);
+    if (d.method === "Debugger.paused") { if (onPaused) onPaused(d.params); return; }  // #838: a hung step's stack
     if (d.method === "Fetch.requestPaused" && flipView) {  // #760: the stored view changes after the first paint, before the modules run
       flipView = false; sock.send(JSON.stringify({id: ++id, method: "Runtime.evaluate", params: {expression: "localStorage.setItem('mc.view', 'board')"}}));
     }
@@ -67,7 +68,11 @@ try {
       pend.delete(i);
       // #594: what the page still waits for: its requests to the server with no answer yet
       const w = await new Promise(r => { const k = ++id; pend.set(k, r); sock.send(JSON.stringify({id: k, method: "Runtime.evaluate", params: {expression: "JSON.stringify([...(window.__pending || new Map()).entries()].map(([u, at]) => u + ' ' + Math.round((performance.now() - at) / 1000) + ' s'))", returnByValue: true}})); setTimeout(() => r(null), 3000); });
-      j(new Error(`step "${what}" got no answer in ${STEP_MS / 1000} s (#594); the page waits for: ${w?.result?.result?.value || "?"}`));
+      // #838: no answer even to that: the page's script runs and never stops; the debugger stops it and names where
+      const stack = w ? null : await new Promise(r => { onPaused = p => r(p.callFrames.slice(0, 8).map(f =>
+        `${f.functionName || "(anonymous)"} ${(f.url || "").split("/").pop()}:${f.location.lineNumber + 1}`).join(" < "));
+        sock.send(JSON.stringify({id: ++id, method: "Debugger.pause"})); setTimeout(() => r(null), 5000); });
+      j(new Error(`step "${what}" got no answer in ${STEP_MS / 1000} s (#594); the page waits for: ${w?.result?.result?.value || (stack ? "nothing: its script runs at " + stack : "?")}`));
     }, STEP_MS);
     pend.set(i, d => { clearTimeout(t); r(d); });
     sock.send(JSON.stringify({id: i, method, params}));
@@ -83,6 +88,7 @@ try {
     return r.result?.result?.value;
   };
   await cmd("Runtime.enable"); await cmd("Log.enable"); await cmd("Page.enable");
+  await cmd("Debugger.enable");  // #838: so a hung script can be stopped and its place named (the pause needs it on before)
   // #594: the page's requests that have no answer yet, by URL and body, so a hung step names what it waits for
   await cmd("Page.addScriptToEvaluateOnNewDocument", {source: `window.__pending = new Map(); { const f0 = window.fetch; let n = 0;
     window.fetch = function (u, o) { const k = (++n) + " " + String(u && u.url || u) + " " + String(o && o.body || "").slice(0, 80); window.__pending.set(k, performance.now());

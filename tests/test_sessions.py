@@ -1864,13 +1864,16 @@ class Assignments(unittest.TestCase):
         ends, renewing stops."""
         self.fresh()
         self.hand("q", "Slow")
-        with mock.patch.object(self.asg, "TTL", 0.3):
+        # a lease of 1.2 s renewed every 0.4 s: a busy CI machine may hold the renewing thread for a while (#838: 0.3 s
+        # failed on Windows), not for 0.8 s
+        ttl = 1.2
+        with mock.patch.object(self.asg, "TTL", ttl):
             eid = actions.update_state(lambda st: self.asg.reserve(st, "q", "Slow"))
             with actions.holding("typing", ("q", eid)):
-                time.sleep(0.6)
+                time.sleep(2 * ttl)
                 self.assertFalse(self.asg.recover(actions.load_state(), time.time()), "renewed: not recovered")
             after = actions.load_state()["typing"]["q"]["lease"]
-            time.sleep(0.3)
+            time.sleep(ttl)
             self.assertEqual(actions.load_state()["typing"]["q"]["lease"], after, "the work over: renewing stopped")
             self.assertTrue(self.asg.recover(actions.load_state(), time.time()), "not renewed: recovered")
 
