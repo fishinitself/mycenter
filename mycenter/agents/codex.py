@@ -216,11 +216,13 @@ class Codex(Agent):
             ent["color"] = color_of(sid, colors)  # #438: the board keeps a Codex session's color; Codex has none
             if status == "idle":
                 ent["pending_tool"] = None  # #290, CX-5: Codex's history keeps no approvals: a call left open is no question
-            ent.update({"id": sid, "cwd": t.get("cwd") or ent.get("cwd"), "title": t.get("name") or ent.get("title"),
+            here = _folder(tty) if tty and named.get(sid) is tty else None  # #857: `codex resume <id> -C B` works in B
+            cwd = here if here and (tty[2] or os.path.isabs(here)) else t.get("cwd") or ent.get("cwd")  # a relative -C needs the process's folder
+            ent.update({"id": sid, "cwd": cwd, "title": t.get("name") or ent.get("title"),
                         "branch": (t.get("gitInfo") or {}).get("branch") or ent.get("branch"), "last_ts": _iso(t.get("updatedAt")) or ent.get("last_ts")})
             out.append({"agent": self.name, "pid": tty[0] if tty else None, "tty": tty[1] if tty else None, "bg": [],
                         "name": t.get("name") or (e and e.first_prompt) or None, "name_source": "codex", "status": status,
-                        "status_since": t.get("updatedAt") or 0, "came": t.get("createdAt") or 0, "registry_cwd": t.get("cwd"),
+                        "status_since": t.get("updatedAt") or 0, "came": t.get("createdAt") or 0, "registry_cwd": cwd,
                         "entry": ent, "host": "app" if desktop else "term" if tty else "other", "app_id": None,
                         "waiting_for": waiting, "link": "codex://threads/" + urllib.parse.quote(sid) if desktop else None,
                         **({"orphan": True} if orphan else {}), **({"stale": True} if blind else {})})
@@ -330,6 +332,9 @@ class Codex(Agent):
             self._files[tid] = (time.time(), path)
         e = path and codexlog.LOG.update(tid, path)
         return {"id": tid, "path": path, "cwd": e.cwd, "updatedAt": os.path.getmtime(path), "status": {}} if e else None
+
+    def forget(self):
+        self._stale()
 
     def _stale(self):
         with self._lock:

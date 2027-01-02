@@ -70,6 +70,12 @@ def blind():
     return frozenset(a.name for a in AGENTS.values() if a.blind())
 
 
+def forget():
+    """#857: every agent's next look asks its source again (before a removal: who works where, now)."""
+    for a in AGENTS.values():
+        a.forget()
+
+
 def live_sessions(index):
     """AG-1: every agent's live sessions, each saying whose it is ("agent")."""
     out = []

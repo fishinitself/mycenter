@@ -122,6 +122,9 @@ def check(place, blind=()):
     of theirs may work here (#847)."""
     lost = [{"agents": sorted(blind)}] if blind else []
     for r in repos_in(place):
+        if os.path.isdir(os.path.join(r, ".git")):  # #857: a clone of its own, not a worktree: its branches, stashes and
+            lost.append({"repo": os.path.basename(r), "clone": True})  # history go with it; the board makes only worktrees
+            continue
         rc, out, err = _git(r, "status", "--porcelain=v1", "--untracked-files=all")
         if rc == 0:
             rc3, out3, err3 = _git(r, "ls-files", "--others", "--ignored", "--exclude-standard", "--", *PRECIOUS)

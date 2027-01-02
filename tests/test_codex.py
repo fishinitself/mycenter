@@ -294,6 +294,28 @@ class Where(Base):
                            ttys=[(1, "/dev/ttys001", "/w/x", NOW - 60, "codex resume absent")])
         self.assertEqual([s["tty"] for s in got if s["entry"]["id"] == "other"], [None])
 
+    def test_forget_asks_codex_again(self):
+        """#857: forget() drops the copy kept for LIST_TTL: the next look asks Codex for its threads (a removal is
+        decided on it)."""
+        p = self.write("t1", [])
+        self.live([thread("t1", p, origin="codex-tui", cwd="/w/a", updated=NOW - 10, status={"type": "active"})])
+        with agents.codex._lock:
+            agents.codex._cache = (time.time(),) + tuple(agents.codex._cache[1:])
+        agents.forget()
+        self.assertEqual(agents.codex._cache[0], 0.0)
+
+    def test_a_resumed_thread_works_where_its_terminal_does(self):
+        """#857: `codex resume <id> -C /w/b` of a thread begun in /w/a works in /w/b: its row (and housekeeping, which
+        keeps the places of live rows) says /w/b, listed or not."""
+        p = self.write("t1", [])
+        got, _ = self.live([thread("t1", p, origin="codex-tui", cwd="/w/a", updated=NOW - 10, status={"type": "active"})],
+                           ttys=[(1, "/dev/ttys001", "/home", NOW - 60, "codex resume t1 -C /w/b")])
+        by = {s["entry"]["id"]: s for s in got}
+        self.assertEqual((by["t1"]["tty"], by["t1"]["entry"]["cwd"], by["t1"]["registry_cwd"]), ("/dev/ttys001", "/w/b", "/w/b"))
+        got, _ = self.live([thread("t1", p, origin="codex-tui", cwd="/w/a", updated=NOW - 10, status={"type": "active"})],
+                           ttys=[(1, "/dev/ttys001", "/w/a", NOW - 60, "codex -C /w/a")])
+        self.assertEqual([s["entry"]["cwd"] for s in got], ["/w/a"], "found by its folder: the thread's")
+
     def test_a_list_cut_at_its_budget(self):
         """#851: the list was cut at its budget: a session missing from it is not known to be gone (blind, as when Codex
         does not answer), yet the statuses it gave are now's (no stale mark); a terminal running `codex resume <id>` of a

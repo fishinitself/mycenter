@@ -179,7 +179,7 @@ STRAND_AFTER = 15  # seconds a session is gone before its queued tasks are taken
 _gone: dict = {}  # sid -> when it was first seen gone with tasks queued
 
 
-def strand_gone(live, now=None):
+def strand_gone(live, now=None, unknown=lambda sid, s=None: False):
     """S-15: a session that went away with tasks still queued for its tab: the tasks (not the slash commands, which
     are safe to apply when it comes back) move to its "stranded" list, shown on its card; they are never typed into it
     on their own when it is resumed, maybe for other work. live: {sid: session}. Returns {sid: [texts moved]}."""
@@ -192,6 +192,9 @@ def strand_gone(live, now=None):
     for sid, q in queued.items():
         ids = [x["id"] for x in q if not assignments.is_cmd(x["text"])]
         if sid in live or not ids:
+            continue
+        if unknown(sid):  # #857: its agent's list is not whole: not known gone
+            _gone.pop(sid, None)
             continue
         if now - _gone.setdefault(sid, now) >= STRAND_AFTER:
             moved[sid] = ids

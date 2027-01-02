@@ -74,7 +74,9 @@ def housekeep_once():
     if gone:
         print(time.strftime("%H:%M:%S"), f"housekeeping removed {len(gone)} old files of the board's", file=sys.stderr, flush=True)
     live, last = activity()
-    fresh = lambda: (activity()[0], agents.blind())  # #847: who works where, asked again before each removal
+    def fresh():  # #847: who works where, asked again before each removal; #857: of the agents themselves, not a copy
+        agents.forget()
+        return activity()[0], agents.blind()
     r = places.housekeep(int(workspace.settings().get("housekeeping_days") or 0), live, last, blind=agents.blind(), fresh=fresh)
     if r["removed"]:
         print(time.strftime("%H:%M:%S"), "housekeeping removed places:", ", ".join(r["removed"]), file=sys.stderr, flush=True)
@@ -99,23 +101,42 @@ def front_watcher():
     actions.watch_front(lambda: time.time() - _last_view["t"] < 40)
 
 
+def _not_known_gone(blind):
+    """#857, AG-10: a test of a session missing from the live list: its agent's list is not whole now (no answer, or cut
+    at its budget), so its absence says nothing; a session whose agent the board does not know is not known gone either
+    while any agent is blind."""
+    if not blind:
+        return lambda sid, s=None: False
+
+    def unknown(sid, s=None):
+        a = (s or {}).get("agent") or getattr(base.INDEX.entries.get(sid), "agent", None)
+        return a in blind if a else True
+    return unknown
+
+
 def applier():
     """Types queued slash commands (rename, color, model, effort, compact) into sessions once they are idle."""
     while True:
         try:
-            live = {s["entry"].get("id"): s for s in agents.live_sessions(base.INDEX)}
-            actions.strand_gone(live)  # S-15: tasks queued for a session that went away are not typed into it later
-            sessionops.watch_gone(live)  # S-18: a session closed outside the board gets its note
-            if actions.pending():
-                actions.run_pending(live)
-            power.power_tick(live)
-            actions.sync_tab_colors(live)
-            watch_pr_links(live)
-            watch_done(live)
-            watch_assignments(live)
+            apply_once()
         except Exception:
             traceback.print_exc()
         time.sleep(3)
+
+
+def apply_once():
+    """One round of the applier."""
+    live = {s["entry"].get("id"): s for s in agents.live_sessions(base.INDEX)}
+    unknown = _not_known_gone(agents.blind())  # #857, AG-10: missing from a list that is not whole is no news
+    actions.strand_gone(live, unknown=unknown)  # S-15: tasks queued for a session that went away are not typed into it later
+    sessionops.watch_gone(live, unknown=unknown)  # S-18: a session closed outside the board gets its note
+    if actions.pending():
+        actions.run_pending(live)
+    power.power_tick(live)
+    actions.sync_tab_colors(live)
+    watch_pr_links(live)
+    watch_done(live)
+    watch_assignments(live)
 
 
 def watch_assignments(live):
