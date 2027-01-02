@@ -448,12 +448,14 @@ S-11. A place made for a task is named after the task's key; a new session for t
 S-12. The user removes a place, from its sessions' card (a closed session's, in the Archive: a live one works in it, #493) or the list of places: never while a live session works in it, and not with work that would be lost (changes not committed, commits not pushed) unless the user confirms after seeing them.
 
 - Removing a worktree removes it from its repository too.
+- What would be lost counts every untracked file, whatever git's `status.showUntrackedFiles` says, and the ignored ones that are one's own work (`.env`, local databases); while an agent does not answer, a session of it may work in the place, and removing it asks first (#847).
 
 S-13. Housekeeping: a place nobody has worked in for a week (no session in it, no file changed; the days are a setting, `workspace.housekeeping_days`, 0 = off) is removed by the board when there is nothing to lose.
 
 - A place with something to lose (changes not committed, commits not pushed) is never removed by the board: it is shown to the user with what would be lost.
 - Each removal is kept in the board's history.
 - Closing a session never removes its place: the power switch closes every session, and a closed session is often resumed.
+- While an agent does not answer, housekeeping removes no place and says why; who works where is read again just before each removal (#847).
 
 S-10a. **What became of a queued task is said, never guessed** (#609, #693).
 

@@ -74,7 +74,8 @@ def housekeep_once():
     if gone:
         print(time.strftime("%H:%M:%S"), f"housekeeping removed {len(gone)} old files of the board's", file=sys.stderr, flush=True)
     live, last = activity()
-    r = places.housekeep(int(workspace.settings().get("housekeeping_days") or 0), live, last)
+    fresh = lambda: (activity()[0], agents.blind())  # #847: who works where, asked again before each removal
+    r = places.housekeep(int(workspace.settings().get("housekeeping_days") or 0), live, last, blind=agents.blind(), fresh=fresh)
     if r["removed"]:
         print(time.strftime("%H:%M:%S"), "housekeeping removed places:", ", ".join(r["removed"]), file=sys.stderr, flush=True)
     return r
