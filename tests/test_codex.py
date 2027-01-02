@@ -294,6 +294,31 @@ class Where(Base):
                            ttys=[(1, "/dev/ttys001", "/w/x", NOW - 60, "codex resume absent")])
         self.assertEqual([s["tty"] for s in got if s["entry"]["id"] == "other"], [None])
 
+    def test_a_list_cut_at_its_budget(self):
+        """#851: the list was cut at its budget: a session missing from it is not known to be gone (blind, as when Codex
+        does not answer), yet the statuses it gave are now's (no stale mark); a terminal running `codex resume <id>` of a
+        thread past the cut keeps its row, from the thread's own file."""
+        home = connections.codex.home()
+        d = os.path.join(home, "sessions", "2027", "01", "02")
+        os.makedirs(d, exist_ok=True)
+        path = os.path.join(d, "rollout-2027-01-02T10-00-00-past.jsonl")
+        rollout(path, [(NOW - 50000, "session_meta", {"id": "past", "cwd": "/w/old"}), (NOW - 49000, *msg("user", "old work"))])
+        self.addCleanup(os.remove, path)
+        p = self.write("new", [])
+        with mock.patch.object(connections.codex, "complete", False, create=True):
+            got, _ = self.live([thread("new", p, origin="codex-tui", cwd="/w/x", updated=NOW - 10, status={"type": "active"})],
+                               ttys=[(1, "/dev/ttys001", "/w/old", NOW - 60, "codex resume past")])
+            by = {s["entry"]["id"]: s for s in got}
+            self.assertEqual(by["past"]["tty"], "/dev/ttys001")
+            self.assertEqual(by["past"]["entry"]["cwd"], "/w/old")
+            self.assertFalse(any(s.get("stale") for s in got))
+        with mock.patch.object(config, "get", return_value=cfg(True, 8)):
+            self.assertTrue(agents.codex.blind())
+        with mock.patch.object(connections.codex, "complete", True, create=True):
+            self.live([])
+        with mock.patch.object(config, "get", return_value=cfg(True, 8)):
+            self.assertFalse(agents.codex.blind())
+
     def test_a_named_terminal_is_never_taken_by_folder(self):
         """CX-6a (#789): a newer thread of the folder whose terminal is gone does not take the terminal that runs
         `codex resume <old>`: the old one keeps it, the new one has none (an ended command line session goes)."""
@@ -766,6 +791,18 @@ class Server(unittest.TestCase):
         self.env.start()
         self.addCleanup(self.env.stop)
         self.addCleanup(self.srv.close)
+
+    def test_threads_past_the_budget_say_so(self):
+        """#851: 201 threads in the window, pages of 50: 200 come, and the list says it is not complete; a list that
+        ends (no cursor, or older than the window) is."""
+        rows = [{"id": f"t{i}", "updatedAt": NOW - i} for i in range(201)]
+        def pages(method, params):
+            at = int(params.get("cursor") or 0)
+            return {"data": rows[at:at + params["limit"]], "nextCursor": str(at + params["limit"]) if at + params["limit"] < len(rows) else None}
+        with mock.patch.object(self.srv, "call", side_effect=pages):
+            self.assertEqual((len(self.srv.threads(NOW - 3600)), self.srv.complete), (200, False))
+            self.assertEqual((len(self.srv.threads(NOW - 3600, most=500)), self.srv.complete), (201, True))
+            self.assertEqual((len(self.srv.threads(NOW - 60)), self.srv.complete), (61, True), "older than the window: all read")
 
     def test_a_child_of_its_own_without_the_daemon(self):
         got = self.srv.threads(NOW - 3600)

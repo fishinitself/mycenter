@@ -1375,6 +1375,7 @@ AG-10. **No answer is no news** (#766).
 - The board shows its last list (for 30 min at most) with each card dimmed and saying it is the last known state.
 - Nothing irreversible follows from a session missing from a list that was not given: an assignment working in it stays working (ASG-11) until the agent answers again and its next answer decides.
 - An empty list the agent did give still means its sessions ended.
+- A list cut at the poll's budget is not known whole either: who is missing is not taken as gone, while the statuses it gave are now's (no stale mark) (#851).
 
 ## Codex
 
@@ -1416,6 +1417,7 @@ CX-5. A thread that is not the daemon's (the desktop app holds its own) works wh
 CX-6. A command line session is on the board while its terminal runs `codex` in its folder (`-C`, else the process's; a `codex resume <id>` its own thread; else the newest thread of the folder takes the newest terminal), however long ago its last turn (#505), and the card goes to that tab.
 
 - A thread of the desktop app is on the board while it works and for `codex.live_hours` (8) hours after its last turn; going to it opens it in the app (`codex://threads/<id>`).
+- A terminal that runs `codex resume <id>` keeps its row when the thread is past the list's cut: the thread is read from its own file (#851).
 
 CX-6a. **A terminal that names its thread is that thread's** (#789).
 
