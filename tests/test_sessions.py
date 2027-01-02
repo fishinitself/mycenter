@@ -722,6 +722,59 @@ class Housekeeping(_PlacesBase):
                 self.assertIn("lost", self.p.remove(old, []))
             self.assertTrue(os.path.isdir(old), failing)
 
+    def test_an_untracked_file_git_hides_is_seen(self):
+        """#847: with status.showUntrackedFiles=no a new file is still something to lose; so is a local .env or
+        database git ignores; a build output git ignores is not."""
+        repo = self.repo("svc")
+        old = self.aged("HIDE-1", 10, repo)
+        wt = os.path.join(old, "svc")
+        subprocess.run(["git", "config", "status.showUntrackedFiles", "no"], cwd=wt, check=True)
+        with open(os.path.join(wt, "draft.txt"), "w") as f:
+            f.write("x")
+        self.assertEqual(self.p.check(old), [{"repo": "svc", "changes": 1, "commits": 0}])
+        os.remove(os.path.join(wt, "draft.txt"))
+        excl = os.path.join(old, "..", "HIDE-1-exclude")
+        with open(excl, "w") as f:
+            f.write(".env\n*.db\nbuild/\n")
+        subprocess.run(["git", "config", "core.excludesFile", os.path.realpath(excl)], cwd=wt, check=True)
+        os.makedirs(os.path.join(wt, "build"))
+        with open(os.path.join(wt, "build", "out.o"), "w") as f:
+            f.write("x")
+        self.assertEqual(self.p.check(old), [], "a build output git ignores is not lost")
+        for name in (".env", os.path.join("data", "local.db")):
+            os.makedirs(os.path.dirname(os.path.join(wt, name)) or wt, exist_ok=True)
+            with open(os.path.join(wt, name), "w") as f:
+                f.write("x")
+        lost = self.p.check(old)
+        self.assertEqual(lost, [{"repo": "svc", "changes": 2, "commits": 0}])
+
+    def test_an_agent_that_did_not_answer_keeps_every_place(self):
+        """#847: while an agent does not answer, a place may hold a session of its: housekeeping removes none, and says
+        why; removing one by hand asks first; who works where is read again just before each removal."""
+        old = self.aged("BLIND-1", 10)
+        r = self.p.housekeep(7, [], {}, blind={"codex"})
+        self.assertEqual((r["removed"], r["kept"][0]["lost"]), ([], [{"agents": ["codex"]}]))
+        self.assertEqual(self.p.remove(old, [], blind={"codex"}), {"lost": [{"agents": ["codex"]}]})
+        self.assertTrue(os.path.isdir(old))
+        r = self.p.housekeep(7, [], {}, fresh=lambda: ([], {"codex"}))  # it stopped answering after the look
+        self.assertEqual(r["removed"], [])
+        r = self.p.housekeep(7, [], {}, fresh=lambda: ([os.path.join(old, "x")], set()))  # a session started in it
+        self.assertEqual(r["removed"], [])
+        self.assertTrue(os.path.isdir(old))
+        r = self.p.housekeep(7, [], {}, fresh=lambda: ([], set()))
+        self.assertEqual(r["removed"], ["BLIND-1"])
+
+    def test_the_board_tells_housekeeping_and_removal_who_did_not_answer(self):
+        """#847: the board's housekeeping and the user's removal both get the agents that did not answer."""
+        from mycenter.board import watch, repos
+        old = self.aged("BLIND-2", 10)
+        with mock.patch.object(watch.agents, "blind", return_value=frozenset({"codex"})), \
+             mock.patch.object(watch.workspace, "settings", return_value={"housekeeping_days": 7}), \
+             mock.patch.object(watch.agents, "live_sessions", return_value=[]):
+            self.assertEqual(watch.housekeep_once()["removed"], [])
+            self.assertEqual(repos.remove_place({"path": old}), {"lost": [{"agents": ["codex"]}]})
+        self.assertTrue(os.path.isdir(old))
+
     def test_a_place_not_gone_is_not_reported_gone(self):
         """ARCH-22 (#806): the disk refused the removal: the place stays registered, is kept with why, and nothing in
         the history says it was removed."""

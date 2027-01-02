@@ -182,14 +182,14 @@ def places_view():
     st = actions.load_state()
     days = int(workspace.settings().get("housekeeping_days") or 0)
     live, last = watch.activity()
-    stale = {path: lost for path, _, lost in places.idle(days, live, last)}  # nothing is removed here
+    stale = {path: lost for path, _, lost in places.idle(days, live, last, blind=agents.blind())}  # nothing is removed here
     return {"places": [{**p, "idle": p["path"] in stale, "stale_lost": stale.get(p["path"]) or None} for p in places.listing(live)],
             "removed": (st.get("places_removed") or [])[:10], "days": days}
 
 
 def remove_place(b):
     """Remove a place (S-12): {"removed"} or, with something to lose and no confirmation yet, {"lost"} to show."""
-    return places.remove(b.get("path") or "", _live_cwds(), confirm=bool(b.get("confirm")))
+    return places.remove(b.get("path") or "", _live_cwds(), confirm=bool(b.get("confirm")), blind=agents.blind())  # #847
 
 
 def add_place_repo(b):

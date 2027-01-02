@@ -108,12 +108,21 @@ def repos_in(place):
     return [os.path.join(place, d) for d in sorted(os.listdir(place)) if os.path.exists(os.path.join(place, d, ".git"))]
 
 
-def check(place):
-    """What removing the place would lose (S-12): per working copy the changes not committed and the commits not
-    pushed, and the place's own files outside them (a session's .claude folder aside)."""
-    lost = []
+# #847: files git ignores that are still one's own work (secrets, local databases): counted as changes
+PRECIOUS = (":(glob)**/.env", ":(glob)**/.env.*", ":(glob)**/*.db", ":(glob)**/*.sqlite", ":(glob)**/*.sqlite3")
+
+
+def check(place, blind=()):
+    """What removing the place would lose (S-12): per working copy the changes not committed (every untracked file,
+    whatever git's status.showUntrackedFiles says, and the ignored PRECIOUS ones) and the commits not pushed, and the
+    place's own files outside them (a session's .claude folder aside). blind: the agents that did not answer: a session
+    of theirs may work here (#847)."""
+    lost = [{"agents": sorted(blind)}] if blind else []
     for r in repos_in(place):
-        rc, out, err = _git(r, "status", "--porcelain")
+        rc, out, err = _git(r, "status", "--porcelain=v1", "--untracked-files=all")
+        if rc == 0:
+            rc3, out3, err3 = _git(r, "ls-files", "--others", "--ignored", "--exclude-standard", "--", *PRECIOUS)
+            rc, out, err = (rc3, out + "\n" + out3, err3) if rc3 else (rc, out + "\n" + out3, err)
         rc2, out2, err2 = _git(r, "log", "--oneline", "HEAD", "--not", "--remotes")
         if rc != 0 or rc2 != 0:  # ARCH-22 (#806): git could not say: as much to lose as can be, never nothing
             lost.append({"repo": os.path.basename(r), "unknown": ((err if rc else err2) or "git failed").strip()[:200]})
@@ -129,7 +138,7 @@ def check(place):
     return lost
 
 
-def remove(place, live_cwds, confirm=False):
+def remove(place, live_cwds, confirm=False, blind=()):
     """Remove a place the board made (S-12): never while a live session works in it; with something to lose only when
     the user confirmed after seeing it. A worktree leaves its repository too. -> {"removed": path} | {"lost": [...]}"""
     import shutil
@@ -140,7 +149,7 @@ def remove(place, live_cwds, confirm=False):
         raise UserError("no_place", path=place)
     if live_in(place, live_cwds):
         raise UserError("place_busy", path=place)
-    lost = check(place)
+    lost = check(place, blind)
     if lost and not confirm:
         return {"lost": lost}
     for r in repos_in(place):
@@ -185,7 +194,7 @@ def last_change(place, limit=20000):
     return newest
 
 
-def idle(days, live_cwds, sessions_last, now=None):
+def idle(days, live_cwds, sessions_last, now=None, blind=()):
     """S-13: the board's places nobody has worked in for `days`: no live session, no session active in it and no file
     changed since. Nothing is removed here. sessions_last: {a session's cwd: when it was last active}.
     -> [(path, its registry entry, what removing it would lose)]"""
@@ -206,22 +215,27 @@ def idle(days, live_cwds, sessions_last, now=None):
         changed = last_change(path)
         if changed is None or changed >= edge:
             continue
-        out.append((path, p, check(path)))
+        out.append((path, p, check(path, blind)))
     return out
 
 
-def housekeep(days, live_cwds, sessions_last, now=None):
+def housekeep(days, live_cwds, sessions_last, now=None, blind=(), fresh=None):
     """S-13: remove the idle places with nothing to lose; an idle place with something to lose stays, for the user to
-    look at. Each removal is kept in the history ("places_removed").
+    look at. Each removal is kept in the history ("places_removed"). #847: while an agent does not answer (blind) a
+    place may hold a session of its: nothing is removed; fresh() -> (live cwds, blind) is asked again just before each
+    removal, as Close all reads each session again before closing it.
     -> {"removed": [names], "kept": [{"name", "path", "lost"}]}"""
     out: dict = {"removed": [], "kept": []}
     now = now or time.time()
-    for path, p, lost in idle(days, live_cwds, sessions_last, now):
+    for path, p, lost in idle(days, live_cwds, sessions_last, now, blind):
+        if not lost and fresh:
+            live_cwds, blind = fresh()
+            lost = [{"agents": sorted(blind)}] if blind else []
         if lost:
             out["kept"].append({"name": p.get("name") or os.path.basename(path), "path": path, "lost": lost})
             continue
         try:
-            r = remove(path, live_cwds)
+            r = remove(path, live_cwds, blind=blind)
         except Exception as e:  # ARCH-22 (#806): not removed (busy now, or the disk refused): kept, with why
             out["kept"].append({"name": p.get("name") or os.path.basename(path), "path": path, "lost": [{"error": str(e)[:200]}]})
             continue
