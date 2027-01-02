@@ -507,7 +507,53 @@ class Places(_PlacesBase):
         self.assertEqual(sorted(self.p.registry()[place]["repos"]), sorted([a, b]))
         legacy = os.path.join(self.root, "ABC-3")
         subprocess.run(["git", "worktree", "add", "--detach", legacy], cwd=a, check=True, capture_output=True)
-        self.assertEqual(self.p.add_repo(legacy, b, "ABC-3"), legacy)  # a worktree made before places holds only its own
+        self.assertEqual(self.p.add_repo(legacy, a, "ABC-3"), legacy)  # a worktree made before places holds only its own
+        from mycenter.settings.i18n import UserError
+        with self.assertRaises(UserError) as cm:  # #849: another repository is never run in it
+            self.p.add_repo(legacy, b, "ABC-3")
+        self.assertEqual(cm.exception.code, "worktree_not_repo")
+
+    def test_an_old_task_folder_is_checked_and_never_housekept(self):
+        """#849: a folder of the root named after the task, with a clone of its own on main: asked for another clone or
+        the branch "wanted", the user is told (nothing switched); found by its name, it is never housekeeping's."""
+        from mycenter.settings.i18n import UserError
+        other, mine = self.repo("other"), os.path.join(self.root, "ABC-1")
+        subprocess.run(["git", "clone", "-q", other, mine], check=True, capture_output=True)
+        place = self.p.make(key="ABC-1")
+        self.assertEqual(place, mine)
+        self.assertTrue(self.p.registry()[place]["adopted"])
+        with self.assertRaises(UserError) as cm:
+            self.p.add_repo(place, self.repo("svc"), "ABC-1")
+        self.assertEqual(cm.exception.code, "worktree_not_repo")
+        with self.assertRaises(UserError) as cm:
+            self.p.add_repo(place, mine, "ABC-1", branch="wanted")
+        self.assertEqual(cm.exception.code, "worktree_other_branch")
+        with mock.patch.object(self.ws, "settings", return_value={"branch": {"bitbucket": "task/{key}"}}):
+            with self.assertRaises(UserError) as cm:  # the template's branch, when none is asked for
+                self.p.add_repo(place, mine, "ABC-1")
+            self.assertEqual(cm.exception.code, "worktree_other_branch")
+        self.assertEqual(self.p.add_repo(place, mine, "ABC-1"), place, "its own clone, no branch asked: reused")
+        self.assertEqual(self.p.idle(1, [], {}, now=time.time() + 30 * 86400), [])
+        made = self.p.make(key="ABC-11")
+        self.assertFalse(self.p.registry()[made].get("adopted"), "made by the board: its own")
+
+    def test_a_reused_worktree_is_on_the_templates_branch(self):
+        """#849: with branch.github = "task/{key}", a worktree already there on another branch is not reused silently;
+        one on the template's branch is."""
+        from mycenter.settings.i18n import UserError
+        clone = self.repo("svc")
+        path = os.path.join(self.root, "T", "svc")
+        subprocess.run(["git", "worktree", "add", "-q", "-b", "unrelated", path], cwd=clone, check=True, capture_output=True)
+        with mock.patch.object(self.ws, "settings", return_value={"branch": {"github": "task/{key}"}, "fetch": False}):
+            with self.assertRaises(UserError) as cm:
+                self.ws.ensure_worktree(clone, path, "ABC-5", host="gh")
+            self.assertEqual(cm.exception.code, "worktree_other_branch")
+            subprocess.run(["git", "checkout", "-q", "-b", "task/ABC-5"], cwd=path, check=True, capture_output=True)
+            self.assertEqual(self.ws.ensure_worktree(clone, path, "ABC-5", host="gh"), path)
+            self.assertEqual(os.path.realpath(self.ws.ensure_worktree(clone, os.path.join(self.root, "U", "svc"), "ABC-5", host="gh")),
+                             os.path.realpath(path), "the template's branch checked out elsewhere: work there")
+        with mock.patch.object(self.ws, "settings", return_value={"fetch": False}):
+            self.assertEqual(self.ws.ensure_worktree(clone, path, "ABC-5"), path, "no template: any branch")
 
     def test_my_project_is_left_as_it_is(self):  # S-5
         from mycenter.board import asks
