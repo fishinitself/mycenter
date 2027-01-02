@@ -51,7 +51,9 @@ def ses_key(e, linked, name=None):
 def _done(sid, a, b, task, ends):
     """SUM-3: the session's last recap of the task in the range: what it did then, not what it does now. #834: a recap
     tells of the task whose work in the session stopped last before it (summary.owner), never of another; one told again
-    later (REC-4 keeps one entry, its first time in "since") still holds the day it was first told."""
+    later (REC-4 keeps one entry, its first time in "since") still holds the day it was first told. #853: whose it is
+    was settled when it was first told: a later telling of the same step moves it to no other task (a task worked on
+    between the two tellings is not what it tells of), and adds it to no later day."""
     with recaps._lock:
         recaps._load()
         feed = list(recaps._feed)
@@ -59,7 +61,7 @@ def _done(sid, a, b, task, ends):
         at, since = x.get("at") or 0, x.get("since") or x.get("at") or 0
         if x.get("sid") != sid or since >= b or at < a:
             continue
-        if summary.owner(ends, at) == task:
+        if summary.owner(ends, since) == task:
             return x.get("done") or None, x.get("task") or None
     return None, None
 

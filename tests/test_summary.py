@@ -186,7 +186,11 @@ class Page(unittest.TestCase):
         told_again = [{"sid": "s", "at": DAY + 500, "since": 110, "done": "Fixed A"}]  # the same step, retold the next day
         with patch.object(recaps, "_load"), patch.object(recaps, "_feed", told_again):
             self.assertEqual(page._done("s", 0, DAY, "ABC-1", {"ABC-1": [100]})[0], "Fixed A", "yesterday keeps it")
-            self.assertEqual(page._done("s", DAY, 2 * DAY, "ABC-1", {"ABC-1": [DAY + 400]})[0], "Fixed A", "today too")
+            # #853: B worked on after A's recap, the recap told again the next day: still A's, never B's; nor today's
+            both = {"ABC-1": [100], "ABC-2": [300]}
+            self.assertEqual(page._done("s", 0, DAY, "ABC-1", both)[0], "Fixed A")
+            self.assertIsNone(page._done("s", 0, DAY, "ABC-2", both)[0])
+            self.assertIsNone(page._done("s", DAY, 2 * DAY, "ABC-1", {"ABC-1": [DAY + 400]})[0], "a step of yesterday")
 
     @unittest.skipUnless(hasattr(time, "tzset"), "the clock's zone is set with tzset")
     def test_the_strip_is_the_local_clock_when_the_clocks_change(self):
