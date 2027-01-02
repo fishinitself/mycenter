@@ -4,7 +4,7 @@ import re, time
 from ..sessions import actions, assignments, core, fit, focus, links, places, starting
 from ..rules import attention, find, turn
 from ..sources import mail, meetings, prs, tasks, titles
-from ..settings import confgate
+from ..settings import confgate, config as cfgmod
 from ..services import modelgate
 from . import base, checks, configure, power, radar, recaps, repos
 
@@ -66,7 +66,9 @@ def feed_out(name, snap):
             out.append({**it, "card_of": None, "needs_me": False, "checked": None})
             continue
         board, checked = bool(it.get("urgent")) and not it.get("in_pr"), None  # CI-9: a PR's check is in the PR's row
-        if board and not it.get("opens"):  # RAD-4: a conversation's last word to me: the model says whether it asks something
+        # RAD-4: a conversation's last word to me: the model says whether it asks something; a build is no conversation
+        # (#826): whether it waits for me is the CI rules' and the user's, never the model's
+        if board and not it.get("opens") and it.get("kind") != "build":
             checked = checks.verdict(f"f:{name}:{it['id']}", it.get("sig"), {"kind": f"{it.get('src') or name} comment",
                                      "from": it.get("who"), "title": f"{it.get('key') or ''} {it.get('title') or ''}".strip(), "text": it.get("sub"),
                                      "src": it.get("src") or name})  # CX-15: a Teams feed's items say so
@@ -94,18 +96,21 @@ def builds_view(snap):
     return {**snap, "items": out}
 
 
+CI_HOST = {"github": "GH", "gitlab": "GL", "gitea": "GT"}  # a code host's own CI: its builds are of its pull requests
+
+
 def pr_of(it, open_prs):
-    """CI-9: the key of my pull request whose check the build is: the same branch, and the same repository when the CI
-    has one (GitHub Actions: its project). A build that waits for my decision keeps its own row (the PR's has no Approve)."""
+    """CI-9: the key of my pull request whose check the build is: the same branch; a code host's own CI (GitHub Actions,
+    GitLab's, Gitea's) also the same host, server and repository (#826). A build that waits for my decision keeps its
+    own row (the PR's has no Approve), so does one in doubt: no repository to tell, or more than one PR it could be."""
     if it.get("state") == "decide" or not it.get("branch"):
         return None
-    for pr in open_prs:
-        if pr.get("branch") != it["branch"]:
-            continue
-        if it.get("src") in ("github", "gitlab") and it.get("where") and it["where"] != f"{pr.get('project')}/{pr.get('repo')}":
-            continue
-        return pr["key"]
-    return None
+    got = [pr for pr in open_prs if pr.get("branch") == it["branch"]]
+    host = CI_HOST.get(it.get("src"))
+    if host:
+        got = [pr for pr in got if pr.get("src") == host and it.get("where") == (pr.get("path") or f"{pr.get('project')}/{pr.get('repo')}")
+               and (host == "GH" or cfgmod.inst_id({"url": pr.get("base")}) == it.get("conn"))]
+    return got[0]["key"] if len(got) == 1 else None
 
 
 def lists_view(snap, every=True):
