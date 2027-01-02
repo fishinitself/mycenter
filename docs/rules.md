@@ -451,6 +451,7 @@ S-12. The user removes a place, from its sessions' card (a closed session's, in 
 
 - Removing a worktree removes it from its repository too.
 - What would be lost counts every untracked file, whatever git's `status.showUntrackedFiles` says, and the ignored ones that are one's own work (`.env`, local databases); while an agent does not answer, a session of it may work in the place, and removing it asks first (#847).
+- A working copy that is a clone of its own (its `.git` a folder, not a worktree's file) is something to lose: its branches, stashes and history go with it; the board makes only worktrees, so housekeeping never removes such a place and a removal by hand asks first, also for a place registered before adopted folders were marked (#857).
 
 S-13. Housekeeping: a place nobody has worked in for a week (no session in it, no file changed; the days are a setting, `workspace.housekeeping_days`, 0 = off) is removed by the board when there is nothing to lose.
 
@@ -458,6 +459,7 @@ S-13. Housekeeping: a place nobody has worked in for a week (no session in it, n
 - Each removal is kept in the board's history.
 - Closing a session never removes its place: the power switch closes every session, and a closed session is often resumed.
 - While an agent does not answer, housekeeping removes no place and says why; who works where is read again just before each removal (#847).
+- That last look asks the agents themselves, not a copy kept for a few seconds: a terminal started in the place since the first look keeps it (#857).
 - A folder the board found under the task's name, not made by it, is never removed by housekeeping (#849).
 
 S-10a. **What became of a queued task is said, never guessed** (#609, #693).
@@ -470,6 +472,7 @@ S-10b. **Every queued task is watched to its end** (#686, #693): by its assignme
 S-15. A task queued for a session's tab that did not go in before the session went away is not typed into it later on its own: the session may be resumed for other work.
 
 - Once the session has been gone a while, its queued tasks (not its slash commands, which are safe to apply when it comes back) move aside: its card shows them, in the archive and once it is live again, and each can be sent (into it if it lives, else it is resumed with it), copied (to give it to another session) or dropped.
+- A session missing from a list that is not whole (its agent did not answer, or cut the list at its budget, AG-10) is not known gone: nothing moves, and its time starts again once the list is whole; one whose agent the board does not know waits the same while any agent's list is not whole (#857).
 
 S-16. One click starts one session.
 
@@ -489,6 +492,7 @@ S-18. A terminal session closed outside the board (its tab or window closed, `/e
 - Not when the board closed it: Close's dialog decided on its note, and the power switch closes sessions to open them again.
 - Not for a session closed while the board was not running, not with the recaps off, and not when it has a note newer than its last activity.
 - Several closed at once are written one after another, in the background.
+- Not for a session missing from a list that is not whole (AG-10): it is not known gone, and its 20 seconds start again once the list is whole (#857).
 
 S-19. What a bulk or new start will do is said before it does it, and what it did after (#97).
 
@@ -1419,6 +1423,7 @@ CX-6. A command line session is on the board while its terminal runs `codex` in 
 
 - A thread of the desktop app is on the board while it works and for `codex.live_hours` (8) hours after its last turn; going to it opens it in the app (`codex://threads/<id>`).
 - A terminal that runs `codex resume <id>` keeps its row when the thread is past the list's cut: the thread is read from its own file (#851).
+- A terminal that names its thread works in its own folder (`-C`, else the process's), not where the thread began: its row, and housekeeping's look at who works where, say that folder (#857).
 
 CX-6a. **A terminal that names its thread is that thread's** (#789).
 

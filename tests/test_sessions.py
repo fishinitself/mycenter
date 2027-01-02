@@ -163,6 +163,26 @@ class Stranded(unittest.TestCase):
         actions.update_state(lambda st: (st.pop("pending", None), st.pop("stranded", None)))
         actions._gone.clear()
 
+    def test_not_while_its_agents_list_is_not_whole(self):
+        """#857, AG-10: missing from a list that is not whole (Codex cut it at its budget, or did not answer): not known
+        gone, nothing moves; its time starts again once the list is whole."""
+        actions.queue_commands("s1", ["fix the login"])
+        from mycenter.board import watch
+        with mock.patch.object(watch.agents, "live_sessions", return_value=[]), \
+             mock.patch.object(watch.agents, "blind", return_value=frozenset({"codex"})), \
+             mock.patch.object(watch.sessionops, "watch_gone") as gone, mock.patch.object(watch.power, "power_tick"), \
+             mock.patch.object(watch.actions, "run_pending"), mock.patch.object(watch.actions, "sync_tab_colors"), \
+             mock.patch.object(watch, "watch_pr_links"), mock.patch.object(watch, "watch_done"), \
+             mock.patch.object(watch, "watch_assignments"), mock.patch("time.time", return_value=10 ** 6):
+            watch.apply_once()  # the board's round: a session no agent is known for, Codex's list not whole
+        self.assertEqual(actions._gone, {}, "not known gone: its time does not start")
+        self.assertTrue(gone.call_args.kwargs["unknown"]("s1"), "the close notes wait the same")
+        blind = lambda sid, s=None: True
+        self.assertEqual(actions.strand_gone({}, now=100, unknown=blind), {})
+        self.assertEqual(actions.strand_gone({}, now=200, unknown=blind), {})
+        self.assertEqual(actions.strand_gone({}, now=210), {})
+        self.assertEqual(actions.strand_gone({}, now=246), {"s1": ["fix the login"]})
+
     def test_moved_aside_after_a_while(self):
         actions.queue_commands("s1", ["/rename x", "fix the login"])
         self.assertEqual(actions.strand_gone({}, now=100), {})  # just gone: a resume is not a gap
@@ -860,6 +880,38 @@ class Housekeeping(_PlacesBase):
              mock.patch.object(watch.agents, "live_sessions", return_value=[]):
             self.assertEqual(watch.housekeep_once()["removed"], [])
             self.assertEqual(repos.remove_place({"path": old}), {"lost": [{"agents": ["codex"]}]})
+        self.assertTrue(os.path.isdir(old))
+
+    def test_a_clone_of_its_own_is_never_housekept(self):
+        """#857: a place registered before adopted folders were marked, holding a clone of its own (not a worktree):
+        its branches and history would go with it: housekeeping keeps it and says why; removing it by hand asks first."""
+        from mycenter.sessions import actions as acts
+        old = self.aged("CLONE-1", 10)
+        subprocess.run(["git", "clone", "-q", self.repo("svc"), os.path.join(old, "svc")], check=True, capture_output=True)
+        t = time.time() - 10 * self.DAY
+        for d, dirs, files in os.walk(old):
+            for f in files + dirs:
+                os.utime(os.path.join(d, f), (t, t), follow_symlinks=False) if os.utime in os.supports_follow_symlinks else None
+        os.utime(old, (t, t))
+        self.assertFalse(acts.load_state()["places"][old].get("adopted"))
+        r = self.p.housekeep(7, [], {}, fresh=lambda: ([], set()))
+        self.assertEqual((r["removed"], r["kept"][0]["lost"]), ([], [{"repo": "svc", "clone": True}]))
+        self.assertEqual(self.p.remove(old, []), {"lost": [{"repo": "svc", "clone": True}]})
+        self.assertTrue(os.path.isdir(os.path.join(old, "svc", ".git")))
+
+    def test_the_last_look_before_a_removal_asks_the_agents_again(self):
+        """#857: the look just before a removal is the agents' own, not the copy Codex keeps for a few seconds: a
+        terminal started in the place since the first look keeps it."""
+        from mycenter.board import watch
+        old = self.aged("FRESH-1", 10)
+        calls = []
+        lives = iter([[], [{"entry": {"cwd": os.path.join(old, "x")}}]])
+        with mock.patch.object(watch.agents, "blind", return_value=frozenset()), \
+             mock.patch.object(watch.workspace, "settings", return_value={"housekeeping_days": 7}), \
+             mock.patch.object(watch.agents, "forget", side_effect=lambda: calls.append("forget")), \
+             mock.patch.object(watch.agents, "live_sessions", side_effect=lambda idx: (calls.append("look"), next(lives))[1]):
+            self.assertEqual(watch.housekeep_once()["removed"], [])
+        self.assertEqual(calls, ["look", "forget", "look"])
         self.assertTrue(os.path.isdir(old))
 
     def test_a_place_not_gone_is_not_reported_gone(self):

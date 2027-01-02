@@ -146,7 +146,7 @@ def _write_notes():
             traceback.print_exc()
 
 
-def watch_gone(live, now=None, start=True):
+def watch_gone(live, now=None, start=True, unknown=lambda sid, s=None: False):
     """S-18: live: {sid: session}, every few seconds. A terminal session gone GONE_AFTER seconds, not closed by the board,
     with nothing noted since its last activity: its note is written as a Close's would be, one at a time, in the
     background. The first look after the board starts only takes in who is live. -> the sids whose note is queued."""
@@ -160,6 +160,9 @@ def watch_gone(live, now=None, start=True):
         return []
     queued = []
     for sid in [k for k in _seen if k not in live]:
+        if unknown(sid, _seen[sid]):  # #857: its agent's list is not whole: not known gone, its time starts again
+            _gone_at.pop(sid, None)
+            continue
         if _closed_here.pop(sid, None):
             _seen.pop(sid); _gone_at.pop(sid, None)
             continue

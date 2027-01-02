@@ -415,6 +415,26 @@ class ClosedOutsideTheBoard(unittest.TestCase):
         fc.assert_called_once()
         self.assertEqual(notes, [("a", "Task: PR 224\nDone:\n- Approved")])
 
+    def test_not_while_its_agents_list_is_not_whole(self):
+        """#857, AG-10: a terminal session missing from a list that is not whole is not known gone: no close note, however
+        long; once the list is whole its time starts again."""
+        self.watch(self.live("a", "b"), 1000)
+        self.assertEqual(self.watch(self.live("b"), 1002), [])  # gone, its time starts
+        unknown = lambda sid, s=None: sid == "a"
+        with mock.patch.object(self.ops.actions, "load_state", return_value={"notes": {}}):
+            self.assertEqual(self.ops.watch_gone(self.live("b"), now=1003, start=False, unknown=unknown), [])
+            self.assertEqual(self.ops.watch_gone(self.live("b"), now=1003 + 10 * self.ops.GONE_AFTER, start=False, unknown=unknown), [])
+        self.assertEqual(self.watch(self.live("b"), 1006 + 10 * self.ops.GONE_AFTER), [])
+        self.assertEqual(self.watch(self.live("b"), 1006 + 11 * self.ops.GONE_AFTER), ["a"])
+
+    def test_who_is_not_known_gone(self):
+        """#857: a session is not known gone while its agent's list is not whole; one whose agent is not known, while any
+        agent's is not whole."""
+        from mycenter.board import watch
+        self.assertFalse(watch._not_known_gone(frozenset())("x", {"agent": "codex"}))
+        u = watch._not_known_gone(frozenset({"codex"}))
+        self.assertEqual((u("x", {"agent": "codex"}), u("y", {"agent": "claude"}), u("nobody-knows", None)), (True, False, True))
+
     def test_back_in_time_is_no_close(self):
         self.watch(self.live("a"), 1000)
         self.watch({}, 1003)
