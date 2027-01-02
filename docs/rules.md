@@ -2204,6 +2204,7 @@ ACT-2a. **Subagents** (#667).
 - The parent's call that runs it (Agent, Task) is a wait on that agent, no work of its own, so the same work never counts twice.
 - A subagent's task is not my prompt, and its work is on its session's task.
 - A journal made before this reads its logs once more.
+- A subagent's work takes its session's links as they were at each moment; its own sid stays, for parallel work (#832).
 
 ACT-3. **Task history**.
 
@@ -2232,6 +2233,8 @@ ACT-14. **A range reads only its logs** (#797).
 
 - A read of the journal for a range takes from SQLite only the logs with an event in it or on both sides of it, each whole, so spans pair as in an unbounded read.
 - It gives what an unbounded read gives inside the range; a test checks it on 100 000 events over 90 days.
+- One copy of a session's log is chosen first; the range applies to it, so a copy never depends on the range (#832).
+- A log that ended before the range with the user's turn is read too: its wait for the user is still open (#832).
 
 ## Summary
 
@@ -2251,6 +2254,7 @@ SUM-1. **Numbers.**
 - The *wait share*: those waits over agent time plus waits, both inside my workdays, so days with more or fewer agents compare; the wall time when at least one agent waited is its tip.
 - *Response*: the median of the human waits that ended in my workday, under 4 hours; over a week, the median of all of them, never a median of the days' medians (#794).
 - A day with agent work or a prompt of mine is shown, a day of agents alone too.
+- A live session's wait for the user open since before the period counts in it, in a day as in a week (#832).
 
 SUM-1a. **The peak** (#667) is the most agents that worked at one moment (subagents too, ACT-2a), not the highest 10-minute step of the chart: four agents together for three minutes peak at 4 though their step averages less than 2.
 
@@ -2309,6 +2313,7 @@ SUM-7. **What it gave** (#569).
 - The journal keeps a PR as a hash, never its address (ACT-1).
 - A journal made before this reads its logs once more.
 - Not yet, for want of a dated local source: PRs merged, tasks closed, tasks that needed me again; the line is not compared with the period before.
+- A `gh pr create` that failed, or said the branch's PR already exists, made no PR (#832).
 
 ## Panes
 
